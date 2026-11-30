@@ -207,6 +207,10 @@ export default function BoardApp() {
     void board.promoteTask(taskId);
   };
 
+  const reorderTask = (taskId: string, beforeId: string | null, afterId: string | null): void => {
+    void board.reorderTask(taskId, beforeId, afterId);
+  };
+
   return (
     <div className={darkMode ? 'dark' : ''}>
       <div
@@ -292,6 +296,7 @@ export default function BoardApp() {
                   onOpenTask={openTaskModal}
                   onOpenDetails={(task) => openDetails(task)}
                   onMoveTaskStatus={moveTask}
+                  onReorderTask={reorderTask}
                 />
               )}
               {activeView === 'backlog' && (
@@ -303,6 +308,7 @@ export default function BoardApp() {
                   onOpenDetails={(task) => openDetails(task)}
                   onMoveTaskStatus={moveTask}
                   onPromoteTask={promoteTask}
+                  onReorderTask={reorderTask}
                 />
               )}
               {activeView === 'reports' && (

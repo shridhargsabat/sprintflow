@@ -7,6 +7,7 @@ import type { Task, TaskStatus, TeamMember, SprintConfig } from '../types';
 import { GLASS_PANEL, GLASS_PILL, PRIORITY_META, STATUS_COLUMNS } from '../constants';
 import { getDueMeta } from '../utils/format';
 import { resolveSprintName } from '../utils/sprint';
+import { dropPositionFromEvent, rankNeighbors, rankSort, type DropPosition } from '../utils/rank';
 
 interface BacklogViewProps {
   tasks: Task[];
@@ -16,13 +17,26 @@ interface BacklogViewProps {
   onOpenDetails: (task: Task) => void;
   onMoveTaskStatus: (taskId: string, status: TaskStatus) => void;
   onPromoteTask: (taskId: string) => void;
+  onReorderTask: (taskId: string, beforeId: string | null, afterId: string | null) => void;
 }
 
-export default function BacklogView({ tasks, sprints, onOpenTask, onOpenDetails, onMoveTaskStatus, onPromoteTask }: BacklogViewProps) {
-  const [backlogSort, setBacklogSort] = useState<string>('priority');
+export default function BacklogView({ tasks, sprints, onOpenTask, onOpenDetails, onMoveTaskStatus, onPromoteTask, onReorderTask }: BacklogViewProps) {
+  const [backlogSort, setBacklogSort] = useState<string>('manual');
+  const [draggedTaskId, setDraggedTaskId] = useState<string | null>(null);
+  const [dropTarget, setDropTarget] = useState<{ rowId: string; pos: DropPosition } | null>(null);
+
+  const resetDrag = (): void => {
+    setDraggedTaskId(null);
+    setDropTarget(null);
+  };
+
+  const manualMode = backlogSort === 'manual';
 
   const sortedBacklog = useMemo(() => {
     const statusOrder = { in_progress: 1, in_review: 2, todo: 3, backlog: 4, done: 5 };
+    // Manual (default): server rank order; Array.sort is stable so the
+    // slice keeps the backend's rank-NULLS-LAST + rowid order on ties.
+    if (backlogSort === 'manual') return tasks.slice().sort(rankSort);
     return tasks.slice().sort((a, b) => {
       if (backlogSort === 'priority') return PRIORITY_META[b.priority].weight - PRIORITY_META[a.priority].weight;
       if (backlogSort === 'due') return (a.dueDate || '9999').localeCompare(b.dueDate || '9999');
@@ -32,12 +46,21 @@ export default function BacklogView({ tasks, sprints, onOpenTask, onOpenDetails,
     });
   }, [tasks, backlogSort]);
 
+  // Shared drop: compute same-bucket neighbors from the displayed order.
+  const dropOnRow = (targetId: string, pos: DropPosition, dataId: string): void => {
+    const mover = tasks.find(t => t.id === dataId);
+    resetDrag();
+    if (!dataId || !mover || dataId === targetId) return;
+    const { beforeId, afterId } = rankNeighbors(sortedBacklog, mover, targetId, pos);
+    onReorderTask(dataId, beforeId, afterId);
+  };
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-lg font-semibold tracking-tight">Backlog &amp; Team Schedule</h2>
-          <p className="text-xs text-slate-600 dark:text-slate-400">Management overview of who owns what, when it is due, priority, and sprint status</p>
+          <p className="text-xs text-slate-600 dark:text-slate-400">Management overview of who owns what, when it is due, priority, and sprint status{manualMode ? ' — drag rows to reorder, order persists' : ''}</p>
         </div>
         <div className="flex items-center gap-2">
           <label htmlFor="backlog-sort" className="text-xs font-medium text-slate-600 dark:text-slate-400">Sort by:</label>
@@ -47,6 +70,7 @@ export default function BacklogView({ tasks, sprints, onOpenTask, onOpenDetails,
               value={backlogSort}
               onChange={setBacklogSort}
               options={[
+                { value: 'manual', label: 'Manual order (drag to reorder)' },
                 { value: 'priority', label: 'Priority (Highest first)' },
                 { value: 'due', label: 'Due Date (Soonest first)' },
                 { value: 'status', label: 'Status Workflow' },
@@ -80,8 +104,28 @@ export default function BacklogView({ tasks, sprints, onOpenTask, onOpenDetails,
                 const due = getDueMeta(t.dueDate, t.status);
                 const col = STATUS_COLUMNS.find(c => c.id === t.status) || STATUS_COLUMNS[0];
                 const names = assigneeNames(t.assignees);
+                const indicator = manualMode && dropTarget && dropTarget.rowId === t.id && draggedTaskId !== t.id ? dropTarget.pos : null;
                 return (
-                  <tr key={t.id} className="hover:bg-white/50 dark:hover:bg-white/[0.06] transition-colors">
+                  <tr
+                    key={t.id}
+                    draggable={manualMode}
+                    onDragStart={e => { if (!manualMode) return; setDraggedTaskId(t.id); e.dataTransfer.setData('text/plain', t.id); }}
+                    onDragEnd={resetDrag}
+                    onDragOver={e => {
+                      if (!manualMode) return;
+                      e.preventDefault();
+                      const rect = e.currentTarget.getBoundingClientRect();
+                      setDropTarget({ rowId: t.id, pos: dropPositionFromEvent(e, rect) });
+                    }}
+                    onDrop={e => {
+                      if (!manualMode) return;
+                      e.preventDefault();
+                      const id = draggedTaskId || e.dataTransfer.getData('text/plain');
+                      const rect = e.currentTarget.getBoundingClientRect();
+                      dropOnRow(t.id, dropPositionFromEvent(e, rect), id);
+                    }}
+                    className={`hover:bg-white/50 dark:hover:bg-white/[0.06] transition-colors ${manualMode ? 'cursor-grab active:cursor-grabbing' : ''} ${draggedTaskId === t.id ? 'opacity-45' : ''} ${indicator === 'before' ? 'shadow-[inset_0_2px_0_0_rgba(59,130,246,0.7)]' : ''} ${indicator === 'after' ? 'shadow-[inset_0_-2px_0_0_rgba(59,130,246,0.7)]' : ''}`}
+                  >
                     <td className="py-3.5 px-5 max-w-xs">
                       <div onClick={() => onOpenDetails(t)} className="cursor-pointer group">
                         <div className="flex items-center gap-2 mb-0.5">
@@ -150,8 +194,29 @@ export default function BacklogView({ tasks, sprints, onOpenTask, onOpenDetails,
             const due = getDueMeta(t.dueDate, t.status);
             const col = STATUS_COLUMNS.find(c => c.id === t.status) || STATUS_COLUMNS[0];
             const names = assigneeNames(t.assignees);
+            const indicator = manualMode && dropTarget && dropTarget.rowId === t.id && draggedTaskId !== t.id ? dropTarget.pos : null;
             return (
-              <article key={t.id} data-m2-card className="p-4 space-y-2.5">
+              <article
+                key={t.id}
+                data-m2-card
+                draggable={manualMode}
+                onDragStart={e => { if (!manualMode) return; setDraggedTaskId(t.id); e.dataTransfer.setData('text/plain', t.id); }}
+                onDragEnd={resetDrag}
+                onDragOver={e => {
+                  if (!manualMode) return;
+                  e.preventDefault();
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  setDropTarget({ rowId: t.id, pos: dropPositionFromEvent(e, rect) });
+                }}
+                onDrop={e => {
+                  if (!manualMode) return;
+                  e.preventDefault();
+                  const id = draggedTaskId || e.dataTransfer.getData('text/plain');
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  dropOnRow(t.id, dropPositionFromEvent(e, rect), id);
+                }}
+                className={`p-4 space-y-2.5 ${draggedTaskId === t.id ? 'opacity-45' : ''} ${indicator === 'before' ? 'shadow-[inset_0_2px_0_0_rgba(59,130,246,0.7)]' : ''} ${indicator === 'after' ? 'shadow-[inset_0_-2px_0_0_rgba(59,130,246,0.7)]' : ''}`}
+              >
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
                   <span className="text-[10px] font-bold text-slate-500">{t.id}</span>
                   <TagPills tags={t.tags} />

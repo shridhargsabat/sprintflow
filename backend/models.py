@@ -53,6 +53,21 @@ class StatusUpdatePayload(BaseModel):
     status: StatusType
 
 
+class RankUpdatePayload(BaseModel):
+    """Manual-rank move within (or across) sprint-plus-status buckets.
+
+    before_id/after_id are neighbor task ids in the target bucket (both
+    null = move to end). Optional status/sprint pin the target bucket
+    explicitly; otherwise it is inferred from the neighbors, else the
+    mover's own bucket.
+    """
+
+    before_id: Optional[str] = Field(default=None, max_length=100)
+    after_id: Optional[str] = Field(default=None, max_length=100)
+    status: Optional[StatusType] = None
+    sprint: Optional[str] = Field(default=None, max_length=100)
+
+
 class TaskLinkPayload(BaseModel):
     linked_task_id: str
     kind: str  # validated by db.add_task_link -> HTTP 422 when unknown

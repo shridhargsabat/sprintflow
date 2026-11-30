@@ -89,6 +89,7 @@ export interface UseBoard {
   updatePointsScale: (scale: number[]) => Promise<void>;
   moveTaskStatus: (taskId: string, newStatus: TaskStatus) => Promise<void>;
   promoteTask: (taskId: string) => Promise<void>;
+  reorderTask: (taskId: string, beforeId: string | null, afterId: string | null) => Promise<void>;
   saveTask: (formValues: TaskFormValues) => Promise<void>;
   deleteTask: (taskId: string) => Promise<void>;
   handleUpdateMember: (member: TeamMember) => Promise<void>;
@@ -230,6 +231,65 @@ export function useBoard(deps: UseBoardDeps): UseBoard {
       showToast(`Pulled ${taskId} into ${resolveSprintName(sprints, updated.sprint)}`, 'success');
     } catch (e) {
       showToast(errorMessage(e, 'Failed to promote task'), 'error');
+    }
+  };
+
+  // Manual-rank reorder: optimistic move (local fractional rank so the card
+  // visibly lands before the server round-trips), server truth on success,
+  // snapshot rollback + error toast on failure.
+  const reorderTask = async (
+    taskId: string, beforeId: string | null, afterId: string | null
+  ): Promise<void> => {
+    const snapshot = tasks;
+    const byId = new Map(snapshot.map(t => [t.id, t] as const));
+    const mover = byId.get(taskId);
+    if (!mover) return;
+    const num = (id: string | null): number | null => {
+      if (!id) return null;
+      const r = byId.get(id)?.rank;
+      return typeof r === 'number' ? r : null;
+    };
+    const b = num(beforeId);
+    const a = num(afterId);
+    let optimistic: number;
+    if (a != null && b != null) {
+      optimistic = a < b ? (a + b) / 2 : a + 0.5;
+    } else if (a != null) {
+      optimistic = a + 1;
+    } else if (b != null) {
+      optimistic = b - 1;
+    } else {
+      let max = 0;
+      let any = false;
+      for (const t of snapshot) {
+        if (t.id !== taskId && t.sprint === mover.sprint && t.status === mover.status && typeof t.rank === 'number') {
+          any = true;
+          if (t.rank > max) max = t.rank;
+        }
+      }
+      optimistic = any ? max + 1 : 1;
+    }
+    // Optimistic: set the temp rank AND move the element so the card lands
+    // instantly even among unranked peers (views sort by rank, stable).
+    setTasks(prev => {
+      const rest = prev.filter(t => t.id !== taskId);
+      const moved = { ...mover, rank: optimistic };
+      if (beforeId) {
+        const idx = rest.findIndex(t => t.id === beforeId);
+        if (idx >= 0) return [...rest.slice(0, idx), moved, ...rest.slice(idx)];
+      }
+      if (afterId) {
+        const idx = rest.findIndex(t => t.id === afterId);
+        if (idx >= 0) return [...rest.slice(0, idx + 1), moved, ...rest.slice(idx + 1)];
+      }
+      return [...rest, moved];
+    });
+    try {
+      const updated = await api.rankTask(taskId, { before_id: beforeId, after_id: afterId });
+      setTasks(prev => prev.map(t => (t.id === taskId ? updated : t)));
+    } catch (e) {
+      setTasks(snapshot);
+      showToast(errorMessage(e, 'Failed to reorder task'), 'error');
     }
   };
 
@@ -501,6 +561,7 @@ export function useBoard(deps: UseBoardDeps): UseBoard {
     updatePointsScale,
     moveTaskStatus,
     promoteTask,
+    reorderTask,
     saveTask,
     deleteTask,
     handleUpdateMember,
