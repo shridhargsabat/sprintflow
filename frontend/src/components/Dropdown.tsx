@@ -295,6 +295,7 @@ export default function Dropdown(props: DropdownProps): React.JSX.Element {
   };
 
   const onSearchKeyDown = (e: React.KeyboardEvent): void => {
+    if (e.nativeEvent.isComposing || e.keyCode === 229) return;
     if (visibleOptions.length === 0 && !(e.key === 'Enter' && canCreate) && e.key !== 'Escape') return;
     switch (e.key) {
       case 'ArrowDown':
