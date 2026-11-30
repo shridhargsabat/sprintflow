@@ -23,6 +23,7 @@ import {
 import { GLASS_MENU, GLASS_PANEL, GLASS_PILL } from '../constants';
 import { getInitials } from '../utils/format';
 import { GlassTooltip } from './GlassTooltip';
+import { NotificationsBell } from './NotificationsBell';
 import { useAuth } from '../auth/AuthContext';
 import { usePermissions } from '../auth/usePermissions';
 import { useEscapeKey } from '../hooks/useEscapeKey';
@@ -44,6 +45,7 @@ export interface HeaderProps {
   onExportJson: () => void;
   onImportJson: (e: React.ChangeEvent<HTMLInputElement>) => void;
   fileInputRef: RefObject<HTMLInputElement | null>;
+  onOpenTask?: (taskId: string) => void;
 }
 
 export default function Header({
@@ -62,6 +64,7 @@ export default function Header({
   onExportJson,
   onImportJson,
   fileInputRef,
+  onOpenTask,
 }: HeaderProps) {
   useEscapeKey(onCloseMenu, menuOpen);
   const { user, logout } = useAuth();
@@ -184,6 +187,7 @@ export default function Header({
                 )}
               </div>
             )}
+            <NotificationsBell onOpenTask={onOpenTask} />
             <GlassTooltip label="Manage team" position="bottom" className="hidden lg:inline-flex">
               <button
                 type="button"

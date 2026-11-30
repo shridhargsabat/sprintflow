@@ -13,6 +13,7 @@ from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 import db
 from routers import auth as auth_router
 from routers import board, demo, settings, sprints, tags, tasks, team, users
+from routers import notifications
 from routers.board import MAX_IMPORT_BODY_BYTES
 
 
@@ -128,3 +129,4 @@ app.include_router(demo.router)
 app.include_router(settings.router)
 app.include_router(sprints.router)
 app.include_router(tags.router)
+app.include_router(notifications.router)
