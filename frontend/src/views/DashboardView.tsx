@@ -24,6 +24,7 @@ import { api } from '../api';
 import GlassTooltip from '../components/GlassTooltip';
 import AssigneeCluster, { assigneeNames } from '../components/AssigneeCluster';
 import { GlassChartTooltip } from '../components/GlassChartTooltip';
+import { CumulativeFlowChart } from '../components/CumulativeFlowChart';
 import { EmptyState } from '../components/EmptyState';
 import DueDigest from '../components/DueDigest';
 import { PRIORITY_META, GLASS_PANEL, GLASS_SUBCARD, GLASS_PILL, todayISO } from '../constants';
@@ -356,6 +357,8 @@ export default function DashboardView({
           )}
         </div>
       </div>
+
+      <CumulativeFlowChart sprintId={activeSprintId ?? matchedSprint?.id ?? null} darkMode={darkMode} />
 
       <div className="lg-enter lg-delay-3 md:col-span-6 lg:col-span-12">
         <DueDigest tasks={tasks} scopeLabel={sprintHeader.badge} team={team} onOpenDetails={onOpenDetails} />

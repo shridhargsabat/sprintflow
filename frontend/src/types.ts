@@ -208,3 +208,18 @@ export interface SprintReport {
   movedIn: SprintReportSection<SprintReportMovedTask>;
   remainingUnfinished: SprintReportSection<SprintReportTask>;
 }
+
+/** One working day of cumulative-flow stacks (GET /api/stats/flow). Queued
+ *  todo includes backlog-status tasks; see db.get_cumulative_flow. */
+export interface FlowDay {
+  date: string;
+  todo: number;
+  inprogress: number;
+  review: number;
+  done: number;
+}
+
+export interface FlowStats {
+  sprint: SprintConfig;
+  days: FlowDay[];
+}

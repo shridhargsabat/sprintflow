@@ -482,3 +482,19 @@ def reset_board(
         raise HTTPException(status_code=403, detail="Board reset is disabled")
     db.reset_db()
     return {"status": "reset"}
+
+
+@router.get("/stats/flow")
+def flow_stats(
+    sprint: Optional[str] = Query(default=None),
+    _user: Dict[str, Any] = Depends(auth.get_current_user),
+) -> Dict[str, Any]:
+    """Cumulative-flow stacks for a sprint (default: the active sprint).
+
+    Any authenticated role may read it; unknown sprint refs 404 like the
+    sprint report. See db.get_cumulative_flow for the derivation rule.
+    """
+    result = db.get_cumulative_flow(sprint=sprint)
+    if result is None:
+        raise HTTPException(status_code=404, detail="Sprint not found")
+    return result
