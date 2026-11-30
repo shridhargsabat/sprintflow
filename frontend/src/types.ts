@@ -130,7 +130,7 @@ export interface SprintPatch {
   lengthDays?: number;
 }
 
-export type TaskActivityAction = 'created' | 'updated' | 'rollover' | 'deleted' | 'link';
+export type TaskActivityAction = 'created' | 'updated' | 'rollover' | 'deleted' | 'link' | 'commented';
 
 export interface TaskActivityEntry {
   id: number;
@@ -142,6 +142,16 @@ export interface TaskActivityEntry {
   field: string | null;
   oldValue: string | null;
   newValue: string | null;
+  createdAt: string;
+}
+
+export interface TaskComment {
+  id: number;
+  taskId: string;
+  authorId: number;
+  author: string;
+  authorEmail: string;
+  body: string;
   createdAt: string;
 }
 
