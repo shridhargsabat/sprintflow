@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { Check, ChevronDown, Plus, Search } from 'lucide-react';
 import { GLASS_PANEL, GLASS_PILL } from '../constants';
 import { useEscapeKey } from '../hooks/useEscapeKey';
+import { dialogAwarePortalTarget } from '../utils/portal';
 
 export interface DropdownOption {
   value: string;
@@ -522,7 +523,9 @@ export default function Dropdown(props: DropdownProps): React.JSX.Element {
             {renderMenuItems()}
           </ul>
         ),
-        document.body
+        // Top-layer escape: inside a native <dialog> the menu must portal
+        // into the dialog itself, or the backdrop swallows mouse clicks.
+        dialogAwarePortalTarget(buttonRef.current)
       ) : null}
     </div>
   );

@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { Calendar as CalendarIcon, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
 import { GLASS_PANEL, GLASS_PILL } from '../constants';
 import { useEscapeKey } from '../hooks/useEscapeKey';
+import { dialogAwarePortalTarget } from '../utils/portal';
 import { formatShortDate } from '../utils/format';
 
 export interface CalendarProps {
@@ -352,7 +353,9 @@ export default function Calendar({
                 )}
               </div>
             </div>,
-            document.body
+            // Top-layer escape: inside a native <dialog> the grid must portal
+            // into the dialog itself, or the backdrop swallows mouse clicks.
+            dialogAwarePortalTarget(buttonRef.current)
           )
         : null}
     </div>

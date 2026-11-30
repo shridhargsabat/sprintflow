@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { ChevronDown, Clock } from 'lucide-react';
 import { GLASS_PANEL, GLASS_PILL } from '../constants';
 import { useEscapeKey } from '../hooks/useEscapeKey';
+import { dialogAwarePortalTarget } from '../utils/portal';
 
 export interface TimePickerProps {
   id?: string;
@@ -330,7 +331,8 @@ export default function TimePicker({
                 </div>
               </div>
             </div>,
-            document.body,
+            // Top-layer escape (unrendered today, kept consistent).
+            dialogAwarePortalTarget(buttonRef.current),
           )
         : null}
     </div>
