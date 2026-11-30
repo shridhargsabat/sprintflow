@@ -221,3 +221,21 @@ def test_rollover_unauthenticated_401(anon_client):
         f"/api/sprints/{SOURCE}/rollover", json={"target_sprint": TARGET}
     )
     assert resp.status_code == 401
+
+
+def test_rollover_to_closed_target_400_and_moves_nothing(client):
+    resp = client.post(
+        "/api/sprints", json={"name": "Dead Sprint", "startDate": "2026-12-21"}
+    )
+    assert resp.status_code == 201
+    dead_id = resp.json()["id"]
+    resp = client.post(f"/api/sprints/{dead_id}/close", json={})
+    assert resp.status_code == 200
+    before_source = _sprint_tasks(client, SOURCE)
+    assert any(t["status"] != "done" for t in before_source)
+
+    resp = client.post(f"/api/sprints/{SOURCE}/rollover", json={"target_sprint": dead_id})
+    assert resp.status_code == 400
+    assert "closed" in resp.json()["detail"].lower()
+    # Failed rollover leaves tasks untouched.
+    assert _sprint_tasks(client, SOURCE) == before_source
