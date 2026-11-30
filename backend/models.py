@@ -58,6 +58,20 @@ class TaskLinkPayload(BaseModel):
     kind: str  # validated by db.add_task_link -> HTTP 422 when unknown
 
 
+class CommentPayload(BaseModel):
+    # No min_length: blank/whitespace-only bodies are rejected with HTTP 400
+    # by the tasks router (a ValueError/min_length here would surface as
+    # 422 instead). Over-long bodies 422 via max_length.
+    body: str = Field(..., max_length=2000)
+
+    @field_validator("body")
+    @classmethod
+    def _strip_body(cls, value: str) -> str:
+        # Strip only; blank-after-strip is rejected with HTTP 400 by the
+        # router. Runs after max_length, so over-long input still 422s.
+        return value.strip()
+
+
 class TagCreatePayload(BaseModel):
     name: str = Field(..., min_length=1, max_length=60)
     color: Optional[str] = Field(default=None, max_length=40)

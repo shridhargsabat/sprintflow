@@ -9,6 +9,7 @@ import GlassTooltip from './GlassTooltip';
 import AssigneeCluster, { assigneeColor } from './AssigneeCluster';
 import Dropdown from './Dropdown';
 import TaskActivityTimeline from './TaskActivityTimeline';
+import TaskComments from './TaskComments';
 import { Modal, MODAL_CLOSE_BUTTON_CLASS } from './Modal';
 import { EyebrowBadge } from './EyebrowBadge';
 import { useEscapeKey } from '../hooks/useEscapeKey';
@@ -339,6 +340,8 @@ export function TaskDetailsModal({ task, tasks, sprints, onClose, onEdit, onDele
           </div>
 
           <TaskActivityTimeline taskId={task.id} sprints={sprints} />
+
+          <TaskComments taskId={task.id} canPost={canEdit} />
     </Modal>
   );
 }

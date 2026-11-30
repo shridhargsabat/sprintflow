@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 
 import auth
 import db
-from models import StatusUpdatePayload, TaskLinkPayload, TaskPayload
+from models import CommentPayload, StatusUpdatePayload, TaskLinkPayload, TaskPayload
 
 router = APIRouter(prefix="/api")
 
@@ -325,6 +325,48 @@ def get_task_activity(
 ) -> List[Dict[str, Any]]:
     # Never 404s: legacy tasks simply return [] (no fabricated backfill).
     return db.list_task_activity(task_id)
+
+
+@router.get("/tasks/{task_id}/comments")
+def get_task_comments(
+    task_id: str,
+    _user: Dict[str, Any] = Depends(auth.get_current_user),
+) -> List[Dict[str, Any]]:
+    # Unlike activity, comments 404 on unknown tasks (spec contract).
+    with db.get_conn() as conn:
+        exists = conn.execute(
+            "SELECT 1 FROM tasks WHERE id = ?", (task_id,)
+        ).fetchone()
+        if exists is None:
+            raise HTTPException(status_code=404, detail="Task not found")
+    return db.list_task_comments(task_id)
+
+
+@router.post("/tasks/{task_id}/comments", status_code=201)
+def post_task_comment(
+    task_id: str,
+    payload: CommentPayload,
+    user: Dict[str, Any] = Depends(auth.require_permissions("tasks.edit")),
+) -> Dict[str, Any]:
+    # Blank-after-strip bodies are 400 (pydantic already 422'd over-long).
+    if not payload.body:
+        raise HTTPException(status_code=400, detail="Comment body must not be blank")
+    with db.get_conn() as conn:
+        exists = conn.execute(
+            "SELECT 1 FROM tasks WHERE id = ?", (task_id,)
+        ).fetchone()
+        if exists is None:
+            raise HTTPException(status_code=404, detail="Task not found")
+        comment = db.create_task_comment(conn, task_id, user, payload.body)
+    # 'commented' trail entry only after the insert committed (guarded;
+    # never breaks the post). Reuses log_activity, signature unchanged.
+    db.log_activity(
+        task_id,
+        actor=user,
+        action=db.ACTIVITY_ACTION_COMMENTED,
+        new_value=comment["body"][:280],
+    )
+    return comment
 
 
 @router.post("/tasks/{task_id}/links", status_code=201)
