@@ -127,13 +127,13 @@ export default function BacklogView({ tasks, sprints, onOpenTask, onOpenDetails,
                     className={`hover:bg-white/50 dark:hover:bg-white/[0.06] transition-colors ${manualMode ? 'cursor-grab active:cursor-grabbing' : ''} ${draggedTaskId === t.id ? 'opacity-45' : ''} ${indicator === 'before' ? 'shadow-[inset_0_2px_0_0_rgba(59,130,246,0.7)]' : ''} ${indicator === 'after' ? 'shadow-[inset_0_-2px_0_0_rgba(59,130,246,0.7)]' : ''}`}
                   >
                     <td className="py-3.5 px-5 max-w-xs">
-                      <div onClick={() => onOpenDetails(t)} className="cursor-pointer group">
+                      <button type="button" onClick={() => onOpenDetails(t)} className="group w-full text-left">
                         <div className="flex items-center gap-2 mb-0.5">
                           <span className="text-[10px] font-bold text-slate-500">{t.id}</span>
                           <TagPills tags={t.tags} />
                         </div>
                         <p className="font-semibold group-hover:text-blue-600 dark:group-hover:text-blue-300 truncate">{t.title}</p>
-                      </div>
+                      </button>
                     </td>
                     <td className="py-3.5 px-3">
                       <div className="flex items-center gap-2 min-w-0 max-w-56">
@@ -223,9 +223,9 @@ export default function BacklogView({ tasks, sprints, onOpenTask, onOpenDetails,
                   <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-semibold border ${p.pill}`}>{p.label}</span>
                   <span className={`ml-auto text-[11px] font-medium whitespace-nowrap ${due.cls}`}>{due.text}</span>
                 </div>
-                <div onClick={() => onOpenDetails(t)} className="cursor-pointer group">
+                <button type="button" onClick={() => onOpenDetails(t)} className="group w-full text-left">
                   <p className="text-sm font-semibold leading-snug break-words group-hover:text-blue-600 dark:group-hover:text-blue-300">{t.title}</p>
-                </div>
+                </button>
                 <div className="flex items-center gap-2 min-w-0">
                   <AssigneeCluster assignees={t.assignees} size="sm" />
                   {names !== '' && <span className="text-xs font-medium truncate">{names}</span>}

@@ -11,7 +11,6 @@ import ConfirmDialog from './ConfirmDialog';
 import { Modal, MODAL_HEADER_CLASS } from './Modal';
 import { ErrorBanner } from './ErrorBanner';
 import { useAuth } from '../auth/AuthContext';
-import { useEscapeKey } from '../hooks/useEscapeKey';
 
 const FIELD =
   'px-3 py-2 rounded-full text-base md:text-xs min-h-[44px] md:min-h-0 field-text bg-slate-900/[0.05] dark:bg-black/25 backdrop-blur-xl border border-white/60 dark:border-white/[0.14] shadow-[inset_0_2px_8px_rgba(15,23,42,0.10),inset_0_-1px_0_rgba(255,255,255,0.55)] dark:shadow-[inset_0_2px_8px_rgba(0,0,0,0.4)] outline-none transition focus:border-blue-400/60 focus-visible:ring-2 focus-visible:ring-blue-500/50';
@@ -27,7 +26,6 @@ const ROLE_PILL: Record<Role, string> = {
 
 /** Admin-only login-user management. Self-contained: fetches + mutates via api. */
 export function UsersModal({ onClose }: { onClose: () => void }): React.JSX.Element {
-  useEscapeKey(onClose);
   const { user: me } = useAuth();
   const [users, setUsers] = useState<ManagedUser[]>([]);
   const [team, setTeam] = useState<TeamMember[]>([]);
@@ -161,6 +159,7 @@ export function UsersModal({ onClose }: { onClose: () => void }): React.JSX.Elem
   return (
     <Modal
       onClose={onClose}
+      labelledBy="users-modal-title"
       maxWidth="max-w-md"
       panelLayout="flex flex-col md:block max-h-[90vh] md:max-h-none"
       headerClassName={`${MODAL_HEADER_CLASS} shrink-0`}
@@ -168,7 +167,7 @@ export function UsersModal({ onClose }: { onClose: () => void }): React.JSX.Elem
       bodyMaxH={null}
       title={
         <div>
-          <h3 className="text-base font-semibold flex items-center gap-2">
+          <h3 id="users-modal-title" className="text-base font-semibold flex items-center gap-2">
             <ShieldCheck className="w-4 h-4 text-blue-500" /> Manage Users
           </h3>
           <p className="text-[11px] text-slate-600 dark:text-slate-400">Login accounts &amp; roles (admin only)</p>

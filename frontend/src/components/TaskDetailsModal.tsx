@@ -12,7 +12,6 @@ import TaskActivityTimeline from './TaskActivityTimeline';
 import TaskComments from './TaskComments';
 import { Modal, MODAL_CLOSE_BUTTON_CLASS } from './Modal';
 import { EyebrowBadge } from './EyebrowBadge';
-import { useEscapeKey } from '../hooks/useEscapeKey';
 import { resolveSprintName } from '../utils/sprint';
 
 interface TaskDetailsModalProps {
@@ -65,7 +64,6 @@ function LinkRow({ summary, testIdPrefix, onOpen, onUnlink }: {
 }
 
 export function TaskDetailsModal({ task, tasks, sprints, onClose, onEdit, onDelete, onPromote, onOpenTask, onAddSubtask, onChanged, showToast }: TaskDetailsModalProps) {
-  useEscapeKey(onClose);
   const { can } = usePermissions();
   const canEdit = can('tasks.edit');
   const [linking, setLinking] = useState<TaskLinkKind | null>(null);

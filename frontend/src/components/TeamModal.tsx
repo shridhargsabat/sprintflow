@@ -11,7 +11,6 @@ import type { BulkAddMembersResult } from '../hooks/useBoard';
 import Dropdown from './Dropdown';
 import { ConfirmDialog } from './ConfirmDialog';
 import { Modal, MODAL_HEADER_CLASS } from './Modal';
-import { useEscapeKey } from '../hooks/useEscapeKey';
 import { usePermissions } from '../auth/usePermissions';
 
 export interface TeamModalProps {
@@ -100,7 +99,6 @@ export function TeamModal({ team, tasks, newMemberName, newMemberRole, onNameCha
     if (editingId !== null) setEditingId(null);
     else onClose();
   };
-  useEscapeKey(handleEscape);
 
   const displayedTeam = useMemo(() => {
     const ids = new Set(team.map(m => m.id));
@@ -262,13 +260,15 @@ export function TeamModal({ team, tasks, newMemberName, newMemberRole, onNameCha
   return (
     <Modal
       onClose={onClose}
+      onCancel={handleEscape}
+      labelledBy="team-modal-title"
       maxWidth="max-w-xl"
       panelLayout="flex flex-col max-h-[90vh]"
       headerClassName={`${MODAL_HEADER_CLASS} shrink-0`}
       bodyMaxH={null}
       title={
         <div>
-          <h3 className="text-base font-semibold">Manage Team Members</h3>
+          <h3 id="team-modal-title" className="text-base font-semibold">Manage Team Members</h3>
           <p className="text-[11px] text-slate-600 dark:text-slate-400">
             {canManage ? 'Click the pencil to edit; deletes ask for confirmation' : 'Read-only view'}
           </p>

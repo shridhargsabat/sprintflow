@@ -7,7 +7,6 @@ import type { Tag, UpdateTagPayload } from '../api';
 import ConfirmDialog from './ConfirmDialog';
 import { Modal, MODAL_HEADER_CLASS } from './Modal';
 import { ErrorBanner } from './ErrorBanner';
-import { useEscapeKey } from '../hooks/useEscapeKey';
 import { usePermissions } from '../auth/usePermissions';
 
 const FIELD =
@@ -64,7 +63,6 @@ function ColorSwatches({
 
 /** Tag master management. Self-contained: fetches + mutates via api. Non-admins get a read-only view. */
 export function TagsModal({ onClose, onChanged }: { onClose: () => void; onChanged?: () => void }): React.JSX.Element {
-  useEscapeKey(onClose);
   const { can } = usePermissions();
   const canManage = can('team.manage');
 
@@ -183,6 +181,7 @@ export function TagsModal({ onClose, onChanged }: { onClose: () => void; onChang
   return (
     <Modal
       onClose={onClose}
+      labelledBy="tags-modal-title"
       maxWidth="max-w-md"
       panelLayout="flex flex-col md:block max-h-[90vh] md:max-h-none"
       headerClassName={`${MODAL_HEADER_CLASS} shrink-0`}
@@ -190,7 +189,7 @@ export function TagsModal({ onClose, onChanged }: { onClose: () => void; onChang
       bodyMaxH={null}
       title={
         <div>
-          <h3 className="text-base font-semibold flex items-center gap-2">
+          <h3 id="tags-modal-title" className="text-base font-semibold flex items-center gap-2">
             <Tags className="w-4 h-4 text-blue-500" /> Manage Tags
           </h3>
           <p className="text-[11px] text-slate-600 dark:text-slate-400">

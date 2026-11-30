@@ -1,4 +1,5 @@
-import type { ReactNode } from 'react';
+import { useEffect, useRef } from 'react';
+import type { MouseEvent as ReactMouseEvent, ReactNode } from 'react';
 import { X } from 'lucide-react';
 import { GLASS_PANEL } from '../constants';
 import Scrollable from './Scrollable';
@@ -11,13 +12,18 @@ export const MODAL_CLOSE_BUTTON_CLASS =
 
 interface ModalProps {
   onClose: () => void;
+  /**
+   * Esc Request handler (native `cancel` event). Defaults to onClose;
+   * TeamModal passes its edit-aware handler (Esc exits edit-mode first).
+   */
+  onCancel?: () => void;
   /** Header left content (title block). */
   title: ReactNode;
   /** Scroll-body content. */
   children: ReactNode;
   /** Rendered inside the scroll container after children (Close/Cancel row). */
   footer?: ReactNode;
-  /** Rendered inside the backdrop after the panel (nested confirm dialogs). */
+  /** Rendered after the dialog as a sibling (nested confirm dialogs). */
   after?: ReactNode;
   label?: string;
   labelledBy?: string;
@@ -42,12 +48,13 @@ interface ModalProps {
 }
 
 /**
- * Shared modal shell: backdrop + glass panel + header/X + scroll body
- * (via Scrollable) + footer slot. Extracted from the SprintReportModal
- * pattern; pixel-neutral with the per-modal copies it replaces.
+ * Shared modal shell: native <dialog> + showModal() (focus trap, Esc,
+ * and focus-return come from the platform) + glass panel + header/X +
+ * scroll body (via Scrollable) + footer slot.
  */
 export function Modal({
   onClose,
+  onCancel,
   title,
   children,
   footer,
@@ -64,10 +71,60 @@ export function Modal({
   closeButtonClassName = MODAL_CLOSE_BUTTON_CLASS,
   closeButton,
   bodyClassName = 'p-6 space-y-4',
-  bodyMaxH = '80vh',
+  bodyMaxH = '80dvh',
   scroll = true,
   slim = true
 }: ModalProps) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  // Latest-handler refs: the dialog mounts once, callers' closures refresh.
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  const cancelRef = useRef(onCancel ?? onClose);
+  cancelRef.current = onCancel ?? onClose;
+
+  useEffect(() => {
+    const dlg = dialogRef.current;
+    if (!dlg) return;
+    // Opener for explicit focus-return: passive cleanup runs after React
+    // detaches the dialog (focused-field removal drops focus to <body>),
+    // so native close() restoration alone does not survive unmount.
+    const opener = document.activeElement as HTMLElement | null;
+    if (!dlg.open) dlg.showModal();
+    // Autofocus: an explicit [autofocus] target (e.g. ConfirmDialog's
+    // Cancel) or an already-inside focus position wins; otherwise focus
+    // the first field so keyboard users land in the form.
+    const active = document.activeElement;
+    if (!active || active === dlg || !dlg.contains(active)) {
+      const explicit = dlg.querySelector('[autofocus]') as HTMLElement | null;
+      if (explicit) {
+        explicit.focus();
+      } else {
+        const first = dlg.querySelector(
+          'input:not([type="hidden"]):not([disabled]), textarea:not([disabled]), select:not([disabled])'
+        ) as HTMLElement | null;
+        first?.focus();
+      }
+    }
+    return () => {
+      if (dlg.open) dlg.close();
+      // Explicit focus-return (see opener note above). Guarded so a
+      // simultaneously-opening dialog's autofocus (runs after cleanups)
+      // still wins, and dead openers are skipped.
+      if (opener && opener.isConnected && typeof opener.focus === 'function') {
+        if (document.activeElement === document.body || document.activeElement === null) {
+          opener.focus();
+        }
+      }
+    };
+  }, []);
+
+  const handleBackdropClick = (e: ReactMouseEvent<HTMLDialogElement>): void => {
+    // Backdrop clicks land outside .lg-modal-panel (dialog padding /
+    // backdrop area); pointer-position check keeps panel clicks open.
+    const t = e.target;
+    if (!(t instanceof Element) || !t.closest('.lg-modal-panel')) closeRef.current();
+  };
+
   const close =
     closeButton !== undefined ? (
       closeButton
@@ -83,36 +140,42 @@ export function Modal({
     );
 
   return (
-    <div
-      onClick={onClose}
-      className={`lg-modal-backdrop fixed inset-0 ${zClass} flex items-center justify-center p-4 bg-slate-950/35 backdrop-blur-md`}
-    >
-      <div
-        onClick={e => e.stopPropagation()}
+    <>
+      <dialog
+        ref={dialogRef}
+        onClick={handleBackdropClick}
+        onCancel={e => {
+          e.preventDefault();
+          cancelRef.current();
+        }}
         role={role}
         aria-modal="true"
         {...(labelledBy !== undefined ? { 'aria-labelledby': labelledBy } : label !== undefined ? { 'aria-label': label } : {})}
-        className={`lg-modal-panel w-full ${maxWidth} ${rounded} overflow-hidden ${GLASS_PANEL}${panelLayout ? ` ${panelLayout}` : ''}`}
+        className={`lg-modal-backdrop fixed inset-0 m-0 h-full w-full max-h-none max-w-none border-0 p-4 text-inherit open:flex open:items-center open:justify-center ${zClass} bg-slate-950/35 backdrop-blur-md`}
       >
-        <div className={headerClassName}>
-          {title}
-          {close}
-        </div>
-
-        {scroll ? (
-          <Scrollable slim={slim} maxH={bodyMaxH ?? undefined} className={bodyClassName}>
-            {children}
-            {footer}
-          </Scrollable>
-        ) : (
-          <div className={bodyClassName}>
-            {children}
-            {footer}
+        <div
+          className={`lg-modal-panel w-full ${maxWidth} ${rounded} overflow-hidden ${GLASS_PANEL}${panelLayout ? ` ${panelLayout}` : ''}`}
+        >
+          <div className={headerClassName}>
+            {title}
+            {close}
           </div>
-        )}
-      </div>
+
+          {scroll ? (
+            <Scrollable slim={slim} maxH={bodyMaxH ?? undefined} className={bodyClassName}>
+              {children}
+              {footer}
+            </Scrollable>
+          ) : (
+            <div className={bodyClassName}>
+              {children}
+              {footer}
+            </div>
+          )}
+        </div>
+      </dialog>
       {after}
-    </div>
+    </>
   );
 }
 

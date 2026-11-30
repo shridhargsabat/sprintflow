@@ -12,7 +12,6 @@ import { formatShortDate } from '../utils/format';
 import { suggestNextSprintName } from '../utils/sprint';
 import type { SprintConfig, SprintPatch, SprintStatus, Task } from '../types';
 import type { CreateSprintPayload } from '../api';
-import { useEscapeKey } from '../hooks/useEscapeKey';
 import { usePermissions } from '../auth/usePermissions';
 
 interface SprintSettingsModalProps {
@@ -276,7 +275,6 @@ function CreateSprintForm({ sprints, onCreate }: { sprints: SprintConfig[]; onCr
 }
 
 export function SprintSettingsModal({ sprints, tasks, onClose, onSave, onCreate, onActivate, onCloseSprint, onRolloverSprint, onNothingToMove }: SprintSettingsModalProps) {
-  useEscapeKey(onClose);
   const { can } = usePermissions();
   const canManage = can('sprints.manage');
 
@@ -359,11 +357,12 @@ export function SprintSettingsModal({ sprints, tasks, onClose, onSave, onCreate,
   return (
     <Modal
       onClose={onClose}
+      labelledBy="sprint-settings-title"
       closeButtonClassName="w-8 h-8 rounded-full hover:bg-white/60 dark:hover:bg-white/10 flex items-center justify-center"
       title={
         <div className="flex items-center gap-2">
           <EyebrowBadge shrink={false}>SPRINTS</EyebrowBadge>
-          <h3 className="text-base font-semibold">Sprint Settings</h3>
+          <h3 id="sprint-settings-title" className="text-base font-semibold">Sprint Settings</h3>
         </div>
       }
       footer={
