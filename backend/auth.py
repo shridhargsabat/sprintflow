@@ -70,6 +70,11 @@ DUMMY_PASSWORD_HASH = "$2b$12$5sMEe.k2oIRv.cAIDbQPNuckchPJoYi7B6ACk1SeN2X4xz6ATb
 
 
 def hash_password(password: str) -> str:
+    # HG-14: bcrypt caps at 72 BYTES; multibyte passwords can exceed that
+    # within the 72-char API cap. Generic message — routers map ValueError
+    # to 400, and bcrypt internals must never reach the client.
+    if len(password.encode("utf-8")) > 72:
+        raise ValueError("Password is too long (max 72 bytes)")
     return bcrypt.hashpw(password.encode("utf-8"), bcrypt.gensalt()).decode("utf-8")
 
 

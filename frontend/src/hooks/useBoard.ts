@@ -227,9 +227,16 @@ export function useBoard(deps: UseBoardDeps): UseBoard {
       try {
         const parsed = JSON.parse(reader.result as string) as BoardImport;
         if (!Array.isArray(parsed.tasks) || !Array.isArray(parsed.team)) throw new Error('Invalid format');
-        await api.importBoard(parsed);
+        // HG-16: surface the backend warnings[] (unknown-user links,
+        // auto-created tags, skipped links) instead of dropping them.
+        const result = await api.importBoard(parsed);
         await refreshAll();
-        showToast(`Imported ${parsed.tasks.length} tasks into SQLite`, 'success');
+        showToast(`Imported ${result.tasks} tasks into SQLite`, 'success');
+        const warnings = result.warnings ?? [];
+        if (warnings.length > 0) {
+          const extra = warnings.length > 1 ? ` (+${warnings.length - 1} more)` : '';
+          showToast(`Import warnings (${warnings.length}): ${warnings[0]}${extra}`, 'info');
+        }
       } catch {
         showToast('Invalid JSON file or server error', 'error');
       }

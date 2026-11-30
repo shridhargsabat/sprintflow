@@ -205,6 +205,14 @@ export interface MemberPayload {
   userId?: number | null;
 }
 
+/** HG-16: import result carries the backend warnings[] (unknown-user
+ * links, auto-created tags, skipped links) instead of dropping them. */
+export interface ImportBoardResult {
+  team: number;
+  tasks: number;
+  warnings?: string[];
+}
+
 /** L4: DELETE /api/team/{id} reports what actually happened to the tasks. */
 export interface DeleteMemberResponse {
   deleted: string;
@@ -228,8 +236,6 @@ export const api = {
     request<TaskLink>(`/tasks/${encodeURIComponent(id)}/links`, { method: 'POST', body: JSON.stringify({ linked_task_id, kind }) }),
   removeTaskLink: (id: string, linkedId: string, kind: TaskLinkKind): Promise<{ removed: boolean }> =>
     request<{ removed: boolean }>(`/tasks/${encodeURIComponent(id)}/links/${encodeURIComponent(linkedId)}?kind=${kind}`, { method: 'DELETE' }),
-  createSubtask: (id: string, payload: TaskPayload): Promise<Task> =>
-    request<Task>(`/tasks/${encodeURIComponent(id)}/children`, { method: 'POST', body: JSON.stringify(payload) }),
   getTaskActivity: (id: string): Promise<TaskActivityEntry[]> =>
     request<TaskActivityEntry[]>(`/tasks/${encodeURIComponent(id)}/activity`),
 
@@ -243,8 +249,8 @@ export const api = {
     return request<DeleteMemberResponse>(`/team/${encodeURIComponent(id)}${qs}`, { method: 'DELETE' });
   },
 
-  importBoard: (payload: BoardImport): Promise<{ team: number; tasks: number }> =>
-    request<{ team: number; tasks: number }>('/import', { method: 'POST', body: JSON.stringify(payload) }),
+  importBoard: (payload: BoardImport): Promise<ImportBoardResult> =>
+    request<ImportBoardResult>('/import', { method: 'POST', body: JSON.stringify(payload) }),
   getSprints: (): Promise<SprintConfig[]> => request<SprintConfig[]>('/sprints'),
   updateSprint: (id: string, patch: SprintPatch): Promise<SprintConfig> =>
     request<SprintConfig>(`/sprints/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(patch) }),

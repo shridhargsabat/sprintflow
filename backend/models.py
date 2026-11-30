@@ -38,6 +38,16 @@ class TaskPayload(BaseModel):
         # as 422 instead). Runs after min_length, so "   " arrives intact.
         return value.strip()
 
+    @field_validator("dueDate")
+    @classmethod
+    def _validate_due_date(cls, value: str) -> str:
+        # HG-12: dueDate must be a real calendar date (YYYY-MM-DD).
+        # Garbage like "abcd" previously persisted, mis-sorting deadlines
+        # and rendering "Invalid Date" in the UI. ValueError -> 422, like
+        # other model errors (SprintCreate._validate_calendar_date pattern).
+        date.fromisoformat(value)
+        return value
+
 
 class StatusUpdatePayload(BaseModel):
     status: StatusType
