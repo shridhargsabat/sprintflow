@@ -41,6 +41,32 @@ function errorMessage(e: unknown, fallback: string): string {
   return e instanceof Error && e.message ? e.message : fallback;
 }
 
+// HG-19: tasks page size for the fetchAllTasks pager — matches the backend
+// TASKS_DEFAULT_LIMIT so each page is one bounded response. Boards under
+// 200 tasks converge in a single request (transparent at current scale).
+const TASKS_PAGE_SIZE = 200;
+// Sanity cap: 10k tasks per board load (50 pages) guards the pager against
+// a pathological never-short page looping forever.
+const MAX_PAGED_TASKS = 10000;
+
+/**
+ * HG-19: exhaust the paged GET /tasks into the full task list. The server
+ * keeps the same array envelope per page, so paging is transparent to the
+ * UI: loop limit/offset until a short page (an exact multiple terminates
+ * on the following empty page).
+ */
+async function fetchAllTasks(): Promise<Task[]> {
+  const all: Task[] = [];
+  let offset = 0;
+  for (;;) {
+    const page = await api.getTasks({ limit: TASKS_PAGE_SIZE, offset });
+    all.push(...page);
+    if (page.length < TASKS_PAGE_SIZE || all.length >= MAX_PAGED_TASKS) break;
+    offset += page.length;
+  }
+  return all;
+}
+
 export interface UseBoard {
   team: TeamMember[];
   tasks: Task[];
@@ -53,6 +79,8 @@ export interface UseBoard {
   fileInputRef: React.RefObject<HTMLInputElement | null>;
   showToast: (message: string, type?: ToastType) => void;
   refreshAll: () => Promise<void>;
+  refreshTasks: () => Promise<void>;
+  refreshSprints: () => Promise<void>;
   updateSprint: (id: string, patch: SprintPatch) => Promise<void>;
   createSprint: (payload: CreateSprintPayload) => Promise<void>;
   activateSprint: (id: string) => Promise<void>;
@@ -95,8 +123,10 @@ export function useBoard(deps: UseBoardDeps): UseBoard {
       // HG-01: per-slice fail-soft — a viewer 403 on /team must not discard
       // the permitted tasks+sprints (Promise.all rejected the whole batch,
       // leaving an empty board). Each slice settles independently.
+      // HG-19: the tasks slice pages until exhausted (one request at
+      // current scale); team/sprints/scale stay single bounded reads.
       const [teamRes, tasksRes, sprintsRes] = await Promise.allSettled([
-        api.getTeam(), api.getTasks(), api.getSprints()
+        api.getTeam(), fetchAllTasks(), api.getSprints()
       ]);
       if (teamRes.status === 'fulfilled') {
         setTeam(teamRes.value);
@@ -151,6 +181,37 @@ export function useBoard(deps: UseBoardDeps): UseBoard {
     refreshAll();
   }, []);
 
+  // HG-19: tasks-slice-only refresh (paged until exhausted). Task mutations
+  // that cannot apply the server object locally (links return a TaskLink,
+  // not a Task; subtask create-then-link spans two calls) refetch ONLY this
+  // slice instead of the full team+tasks+sprints+scale refreshAll.
+  const refreshTasks = async (): Promise<void> => {
+    try {
+      setTasks(await fetchAllTasks());
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : '';
+      setApiError(
+        msg.includes('Missing permissions') || msg.includes('Forbidden')
+          ? 'Your role cannot access some data. Contact an admin.'
+          : 'Unable to reach the Python SQLite backend. Start uvicorn on port 8000 and retry.'
+      );
+    }
+  };
+
+  // HG-19: sprints-slice-only refresh. Sprint creation touches no other
+  // slice (no task moves, unlike close/activate/rollover which keep the
+  // full refreshAll), so a single bounded sprints read suffices.
+  const refreshSprints = async (): Promise<void> => {
+    try {
+      setSprints(await api.getSprints());
+    } catch {
+      /* keep stale sprints — caller toasts the real error */
+    }
+  };
+
+  // HG-19: task mutations (status/promote/save/delete) apply the server's
+  // returned object locally and refetch NOTHING — no refreshAll. Link
+  // mutations (TaskLink payloads, not Tasks) use refreshTasks via onChanged.
   const moveTaskStatus = async (taskId: string, newStatus: TaskStatus): Promise<void> => {
     try {
       const updated = await api.moveTaskStatus(taskId, newStatus);
@@ -350,7 +411,7 @@ export function useBoard(deps: UseBoardDeps): UseBoard {
   const createSprint = async (payload: CreateSprintPayload): Promise<void> => {
     try {
       const created = await api.createSprint(payload);
-      await refreshAll();
+      await refreshSprints();
       showToast(`Created ${created.name}`, 'success');
     } catch (e) {
       showToast(errorMessage(e, 'Failed to create sprint'), 'error');
@@ -430,6 +491,8 @@ export function useBoard(deps: UseBoardDeps): UseBoard {
     fileInputRef,
     showToast,
     refreshAll,
+    refreshTasks,
+    refreshSprints,
     updateSprint,
     createSprint,
     activateSprint,

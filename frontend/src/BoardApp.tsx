@@ -191,9 +191,9 @@ export default function BoardApp() {
         board.showToast(createdId ? `Created ${createdId} but failed to link it: ${msg}` : msg, 'error');
       } finally {
         // HG-11: the task exists even when linking failed — refresh so it
-        // stays visible instead of lingering off-board until reload
-        // (refreshAll is fail-soft and never throws).
-        await board.refreshAll();
+        // stays visible instead of lingering off-board until reload.
+        // HG-19: tasks slice only (refreshTasks is fail-soft, never throws).
+        await board.refreshTasks();
       }
       closeTaskModal();
     })();
@@ -341,7 +341,7 @@ export default function BoardApp() {
             onPromote={(id) => { promoteTask(id); closeDetails(); }}
             onOpenTask={openDetailsById}
             onAddSubtask={openSubtaskCreator}
-            onChanged={() => { void board.refreshAll(); }}
+            onChanged={() => { void board.refreshTasks(); }}
             showToast={board.showToast}
           />
         )}
@@ -382,8 +382,10 @@ export default function BoardApp() {
           <UsersModal onClose={() => setUsersModalOpen(false)} />
         )}
 
+        {/* HG-19: tag renames cascade to task links server-side — the tasks
+            slice is what's stale (team/sprints/scale unaffected). */}
         {tagsModalOpen && (
-          <TagsModal onClose={() => setTagsModalOpen(false)} onChanged={board.refreshAll} />
+          <TagsModal onClose={() => setTagsModalOpen(false)} onChanged={board.refreshTasks} />
         )}
 
         {pointsScaleOpen && (

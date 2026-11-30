@@ -34,6 +34,11 @@ def get_tasks(
     assigneeId: Optional[str] = Query(default=None),
     assigneeUserId: Optional[int] = Query(default=None),
     search: Optional[str] = Query(default=None),
+    # HG-19: paged reads, same array envelope (no params == first 200).
+    # Clamped in db.clamp_tasks_page (default 200, max 1000, min 1;
+    # offset floors at 0) — never 422s.
+    limit: Optional[int] = Query(default=None),
+    offset: Optional[int] = Query(default=None),
     _user: Dict[str, Any] = Depends(auth.get_current_user),
 ) -> List[Dict[str, Any]]:
     return db.list_tasks(
@@ -43,6 +48,8 @@ def get_tasks(
         assignee_id=assigneeId,
         assignee_user_id=assigneeUserId,
         search=search,
+        limit=limit,
+        offset=offset,
     )
 
 

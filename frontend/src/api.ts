@@ -213,6 +213,12 @@ export interface ImportBoardResult {
   warnings?: string[];
 }
 
+/** HG-19: page params for GET /tasks (default limit 200, max 1000). */
+export interface TasksPageParams {
+  limit?: number;
+  offset?: number;
+}
+
 /** L4: DELETE /api/team/{id} reports what actually happened to the tasks. */
 export interface DeleteMemberResponse {
   deleted: string;
@@ -221,7 +227,15 @@ export interface DeleteMemberResponse {
 }
 
 export const api = {
-  getTasks: (): Promise<Task[]> => request<Task[]>('/tasks'),
+  getTasks: (params?: TasksPageParams): Promise<Task[]> => {
+    // HG-19: pass page params through; no params hits bare /tasks exactly
+    // as before (backward compatible — server defaults to the first 200).
+    if (params?.limit == null && params?.offset == null) return request<Task[]>('/tasks');
+    const qs = new URLSearchParams();
+    if (params?.limit != null) qs.set('limit', String(params.limit));
+    if (params?.offset != null) qs.set('offset', String(params.offset));
+    return request<Task[]>(`/tasks?${qs.toString()}`);
+  },
   createTask: (payload: TaskPayload): Promise<Task> =>
     request<Task>('/tasks', { method: 'POST', body: JSON.stringify(payload) }),
   updateTask: (id: string, payload: TaskPayload): Promise<Task> =>
