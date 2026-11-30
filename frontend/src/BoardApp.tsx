@@ -344,6 +344,7 @@ export default function BoardApp() {
                   onOpenDetails={(task) => openDetails(task)}
                   onMoveTaskStatus={moveTask}
                   onReorderTask={reorderTask}
+                  onBulkApplied={() => void board.refreshTasks()}
                 />
               )}
               {activeView === 'backlog' && (
@@ -356,6 +357,7 @@ export default function BoardApp() {
                   onMoveTaskStatus={moveTask}
                   onPromoteTask={promoteTask}
                   onReorderTask={reorderTask}
+                  onBulkApplied={() => void board.refreshTasks()}
                 />
               )}
               {activeView === 'reports' && (

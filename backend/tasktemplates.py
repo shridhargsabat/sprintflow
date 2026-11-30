@@ -19,7 +19,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from auth import require_permissions
-from db import get_conn
+from db import ACTIVITY_ACTION_CREATED, get_conn, log_activity
 
 router = APIRouter(prefix="/api")
 
@@ -493,4 +493,11 @@ def apply_template(
                     f"{CREATE_ID_MAX_ATTEMPTS} attempts; please retry."
                 ),
             )
-        return created
+    # Trail entry only after the insert committed (guarded; never breaks apply).
+    log_activity(
+        created["id"],
+        actor=_user,
+        action=ACTIVITY_ACTION_CREATED,
+        new_value=created["title"],
+    )
+    return created
