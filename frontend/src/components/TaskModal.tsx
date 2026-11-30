@@ -10,6 +10,58 @@ import { GLASS_PILL, DEFAULT_POINTS_SCALE, STATUS_COLUMNS } from '../constants';
 import { resolveSprintName } from '../utils/sprint';
 import type { AssigneeRef, AssigneeType, SprintConfig, Task, TaskFormValues, TaskPriority, TaskStatus, TeamMember } from '../types';
 
+/** Minimal epic shape (self-contained: the shared types/api modules are merge-frozen). */
+interface EpicOption {
+  id: string;
+  name: string;
+  color: string | null;
+}
+
+const EPICS_API_BASE: string = (import.meta.env.VITE_API_URL as string | undefined) || '/api';
+
+function epicsToken(): string | null {
+  try {
+    return localStorage.getItem('sf_token');
+  } catch {
+    return null;
+  }
+}
+
+async function fetchEpicsList(): Promise<EpicOption[]> {
+  const token = epicsToken();
+  const res = await fetch(`${EPICS_API_BASE}/epics`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : undefined
+  });
+  if (!res.ok) throw new Error(`Epics load failed (${res.status})`);
+  return res.json() as Promise<EpicOption[]>;
+}
+
+async function fetchTaskEpicId(taskId: string): Promise<string | null> {
+  const token = epicsToken();
+  const res = await fetch(`${EPICS_API_BASE}/tasks/${encodeURIComponent(taskId)}/epic`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : undefined
+  });
+  if (!res.ok) throw new Error(`Task epic load failed (${res.status})`);
+  const data = (await res.json()) as { epic_id: string | null };
+  return data.epic_id;
+}
+
+async function patchTaskEpic(taskId: string, epicId: string | null): Promise<void> {
+  const token = epicsToken();
+  const res = await fetch(`${EPICS_API_BASE}/tasks/${encodeURIComponent(taskId)}/epic`, {
+    method: 'PATCH',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {})
+    },
+    body: JSON.stringify({ epic_id: epicId })
+  });
+  if (!res.ok) {
+    const text = await res.text();
+    throw new Error(text || `Epic update failed (${res.status})`);
+  }
+}
+
 interface TaskModalProps {
   task: Task | null;
   defaultStatus: TaskStatus;
@@ -70,6 +122,11 @@ export function TaskModal({ task, defaultStatus, defaultSprint, sprints, team, p
   const [tags, setTags] = useState<string[]>(task ? [...(task.tags ?? [])] : ['Frontend']);
   const [masterTags, setMasterTags] = useState<Tag[] | null>(null);
   const [tagsFailed, setTagsFailed] = useState<boolean>(false);
+  // Epic picker (self-contained): '' = None. Hidden until the epic master loads.
+  const [epics, setEpics] = useState<EpicOption[] | null>(null);
+  const [epicId, setEpicId] = useState<string>('');
+  const [epicInitial, setEpicInitial] = useState<string | null>(null);
+  const [epicsFailed, setEpicsFailed] = useState<boolean>(false);
 
   // Fail-soft: if the tag master cannot load, fall back to a free-text input.
   useEffect(() => {
@@ -87,6 +144,28 @@ export function TaskModal({ task, defaultStatus, defaultSprint, sprints, team, p
       .then(users => { if (!cancelled) setDirectory(users); })
       .catch(() => { if (!cancelled) setDirFailed(true); });
     return () => { cancelled = true; };
+  }, []);
+
+  // Fail-soft: epics master + the edited task's current epic; the picker
+  // hides when unreachable so the form still works without epics.
+  useEffect(() => {
+    let cancelled = false;
+    fetchEpicsList()
+      .then(list => { if (!cancelled) setEpics(list); })
+      .catch(() => { if (!cancelled) setEpicsFailed(true); });
+    if (task) {
+      fetchTaskEpicId(task.id)
+        .then(current => {
+          if (cancelled) return;
+          setEpicId(current ?? '');
+          setEpicInitial(current ?? '');
+        })
+        .catch(() => { if (!cancelled) setEpicInitial(''); });
+    } else {
+      setEpicInitial('');
+    }
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const handleCreateMember = async (name: string): Promise<DropdownOption | null> => {
@@ -149,9 +228,23 @@ export function TaskModal({ task, defaultStatus, defaultSprint, sprints, team, p
       priority,
       sprint,
       points: Number(points) || 3,
-      tags
-    });
+      tags,
+      // Runtime-only: the shared form type is merge-frozen, so the selected
+      // epic rides along for the parent's post-create PATCH wiring.
+      ...(epicsFailed ? {} : { epicId: epicId === '' ? null : epicId })
+    } as Parameters<typeof onSave>[0]);
+    // Persist the epic link after the main save when it changed (edits only —
+    // new tasks have no id yet, so the parent PATCHes post-create).
+    if (task && !epicsFailed && epicInitial !== null && epicId !== epicInitial) {
+      const next = epicId === '' ? null : epicId;
+      patchTaskEpic(task.id, next).catch(e => {
+        setPickerError(e instanceof Error ? `Couldn't save epic: ${e.message}` : `Couldn't save epic`);
+      });
+    }
   };
+
+  const selectedEpicColor: string | null =
+    epics?.find(e => e.id === epicId)?.color ?? null;
 
   return (
     <Modal
@@ -248,6 +341,30 @@ export function TaskModal({ task, defaultStatus, defaultSprint, sprints, team, p
                 className="inline-flex w-full items-center justify-between gap-2 rounded-2xl px-2.5 py-2 text-base md:text-xs pointer-coarse:min-h-[44px] bg-slate-900/[0.05] dark:bg-black/25 backdrop-blur-xl border border-white/60 dark:border-white/[0.14] shadow-[inset_0_2px_8px_rgba(15,23,42,0.10),inset_0_-1px_0_rgba(255,255,255,0.55)] dark:shadow-[inset_0_2px_8px_rgba(0,0,0,0.4)] outline-none transition focus:border-blue-400/60 focus-visible:ring-2 focus-visible:ring-blue-500/50 field-text"
               />
             </div>
+            {!epicsFailed && epics !== null && (
+              <div>
+                <label id="task-epic-label" htmlFor="task-epic" className="flex items-center gap-1.5 text-xs font-semibold mb-1">
+                  Epic
+                  <span
+                    aria-hidden="true"
+                    title={epicId === '' ? 'No epic' : 'Selected epic color'}
+                    className={`inline-block w-2.5 h-2.5 rounded-full ${selectedEpicColor && selectedEpicColor.startsWith('bg-') ? selectedEpicColor : 'bg-slate-400/70'}`}
+                    style={selectedEpicColor && !selectedEpicColor.startsWith('bg-') ? { backgroundColor: selectedEpicColor } : undefined}
+                  />
+                </label>
+                <Dropdown
+                  id="task-epic"
+                  labelledBy="task-epic-label"
+                  value={epicId}
+                  onChange={setEpicId}
+                  options={[
+                    { value: '', label: 'None' },
+                    ...epics.map(e => ({ value: e.id, label: `${e.id} · ${e.name}` }))
+                  ]}
+                  className="inline-flex w-full items-center justify-between gap-2 rounded-2xl px-2.5 py-2 text-base md:text-xs pointer-coarse:min-h-[44px] bg-slate-900/[0.05] dark:bg-black/25 backdrop-blur-xl border border-white/60 dark:border-white/[0.14] shadow-[inset_0_2px_8px_rgba(15,23,42,0.10),inset_0_-1px_0_rgba(255,255,255,0.55)] dark:shadow-[inset_0_2px_8px_rgba(0,0,0,0.4)] outline-none transition focus:border-blue-400/60 focus-visible:ring-2 focus-visible:ring-blue-500/50 field-text"
+                />
+              </div>
+            )}
             <div>
               <label id="task-points-label" htmlFor="task-points" className="block text-xs font-semibold mb-1">Story Pts</label>
               <Dropdown
