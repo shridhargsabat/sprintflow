@@ -179,13 +179,21 @@ export default function BoardApp() {
     }
     const parentId = subtaskParent.id;
     void (async () => {
+      let createdId: string | null = null;
       try {
         const created = await api.createTask(values);
+        createdId = created.id;
         await api.addTaskLink(parentId, created.id, 'subtask');
-        await board.refreshAll();
         board.showToast(`Created subtask ${created.id}`, 'success');
       } catch (e) {
-        board.showToast(e instanceof Error ? e.message : 'Failed to create subtask', 'error');
+        const msg = e instanceof Error ? e.message : 'Failed to create subtask';
+        // HG-11: created-but-unlinked is a different failure than not-created.
+        board.showToast(createdId ? `Created ${createdId} but failed to link it: ${msg}` : msg, 'error');
+      } finally {
+        // HG-11: the task exists even when linking failed — refresh so it
+        // stays visible instead of lingering off-board until reload
+        // (refreshAll is fail-soft and never throws).
+        await board.refreshAll();
       }
       closeTaskModal();
     })();

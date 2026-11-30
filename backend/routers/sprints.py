@@ -51,7 +51,9 @@ def update_sprint(
         # reject names colliding with another sprint's id or name (case-insensitive),
         # otherwise id-or-name lookups (board filter, burndown) go ambiguous.
         lowered = payload.name.lower()
-        for other in db.list_sprints():
+        # HG-09: non-converging raw select — list_sprints() would persist
+        # date-true closes of unrelated sprints as a rename side effect.
+        for other in db.list_sprint_id_names():
             if other["id"] == sprint_id:
                 continue
             if other["id"].lower() == lowered or other["name"].lower() == lowered:

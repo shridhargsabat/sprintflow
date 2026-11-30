@@ -188,7 +188,7 @@ export interface CreateSprintPayload {
 export interface CloseSprintResult {
   closed: string;
   moved: number;
-  to: string;
+  to: string | null;
 }
 
 export interface RolloverSprintResult {

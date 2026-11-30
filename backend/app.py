@@ -6,11 +6,13 @@ from typing import AsyncIterator
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
 import db
 from routers import auth as auth_router
 from routers import board, demo, settings, sprints, tags, tasks, team, users
+from routers.board import MAX_IMPORT_BODY_BYTES
 
 
 @asynccontextmanager
@@ -25,6 +27,62 @@ app = FastAPI(
     description="Sprint management backend with Dashboard KPIs, Kanban board, Backlog, and SQLite storage.",
     lifespan=lifespan,
 )
+
+
+class ImportBodyLimitMiddleware:
+    """HG-05: enforce the import byte cap BEFORE Pydantic parses the body.
+
+    Raw ASGI (not BaseHTTPMiddleware — that would buffer the body itself):
+    on POST /api/import, reject over-cap Content-Length with 413 without
+    reading a byte, and reject length-less/chunked bodies outright (a chunked
+    request reports no length, so the old in-endpoint check treated it as 0
+    and a ~100MB body could reach the parser). nginx's client_max_body_size
+    is the outer layer; the in-endpoint check in board.py stays as
+    defense-in-depth.
+    """
+
+    def __init__(self, app) -> None:  # type: ignore[no-untyped-def]
+        self.app = app
+
+    async def __call__(self, scope, receive, send) -> None:  # type: ignore[no-untyped-def]
+        if (
+            scope.get("type") == "http"
+            and scope.get("method") == "POST"
+            and scope.get("path") == "/api/import"
+        ):
+            length: int | None = None
+            length_present = False
+            for raw_name, raw_value in scope.get("headers", []):
+                if raw_name == b"content-length":
+                    length_present = True
+                    try:
+                        length = int(raw_value.decode("latin-1"))
+                    except ValueError:
+                        length = None
+                    break
+            if not length_present or length is None:
+                await JSONResponse(
+                    status_code=413,
+                    content={
+                        "detail": "Import requires a Content-Length header "
+                        "(chunked/length-less bodies are not accepted)"
+                    },
+                )(scope, receive, send)
+                return
+            if length > MAX_IMPORT_BODY_BYTES:
+                await JSONResponse(
+                    status_code=413,
+                    content={
+                        "detail": f"Import body too large: {length} bytes "
+                        f"(max {MAX_IMPORT_BODY_BYTES})"
+                    },
+                )(scope, receive, send)
+                return
+        await self.app(scope, receive, send)
+
+
+# Added first = runs innermost, so CORS still wraps the 413 responses.
+app.add_middleware(ImportBodyLimitMiddleware)
 
 app.add_middleware(
     CORSMiddleware,

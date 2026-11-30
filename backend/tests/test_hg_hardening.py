@@ -199,12 +199,15 @@ def test_m4_import_tasks_list_cap_400(client):
     _assert_intact(client, before)
 
 
-def test_m4_import_body_size_cap_400(client):
+def test_m4_import_body_size_cap_413(client):
+    # HG-05: over-cap bodies are now rejected pre-parse by the ASGI
+    # middleware with the correct 413 (was: 400 from the in-endpoint check
+    # after Pydantic had already parsed the body).
     before = _snapshot(client)
     big = "x" * 10000
     tasks = [_import_task(id=f"big-{i}", description=big) for i in range(600)]
     resp = client.post("/api/import", json={"team": [], "tasks": tasks})
-    assert resp.status_code == 400 and "too large" in resp.text
+    assert resp.status_code == 413 and "too large" in resp.text
     _assert_intact(client, before)
 
 

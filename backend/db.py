@@ -692,6 +692,14 @@ SEED_DEMO_PASSWORD = "Demo123!"
 
 def seed_demo_user(conn: sqlite3.Connection) -> None:
     """INSERT OR IGNORE the demo login. Never overwrites an existing row."""
+    # HG-06: SELECT-before-hash — the row usually exists (INSERT OR IGNORE
+    # would be a no-op for it), so skip the bcrypt cost-12 burn on every hit
+    # of the public, unthrottled POST /api/demo/reset.
+    existing = conn.execute(
+        "SELECT id FROM users WHERE email = ?", (SEED_DEMO_EMAIL,)
+    ).fetchone()
+    if existing is not None:
+        return
     import bcrypt
 
     password_hash = bcrypt.hashpw(
@@ -901,6 +909,17 @@ def list_sprints(db_path: Optional[str] = None) -> List[Dict[str, Any]]:
         _converge_sprint_statuses(conn)  # date-driven statuses, committed with the read
         rows = conn.execute("SELECT * FROM sprints ORDER BY start_date ASC").fetchall()
         return [row_to_sprint(r) for r in rows]
+
+
+def list_sprint_id_names(db_path: Optional[str] = None) -> List[Dict[str, str]]:
+    """Raw id/name pairs WITHOUT converging (HG-09).
+
+    Collision checks (PUT rename) must not persist date-true closes of
+    unrelated sprints as a side effect — not even when the rename then 409s.
+    """
+    with get_conn(db_path) as conn:
+        rows = conn.execute("SELECT id, name FROM sprints").fetchall()
+        return [{"id": r["id"], "name": r["name"]} for r in rows]
 
 
 def update_sprint(
@@ -1139,6 +1158,9 @@ def close_sprint(
         target = None
     moved: List[tuple] = []
     with get_conn(db_path) as conn:
+        # HG-08: converge BEFORE the target check — a window-ended target
+        # still stored non-closed must read as closed here.
+        _converge_sprint_statuses(conn)
         row = conn.execute("SELECT id FROM sprints WHERE id = ?", (sprint_id,)).fetchone()
         if row is None:
             return None
@@ -1241,6 +1263,8 @@ def rollover_sprint(
             status_code=422, detail=f"Unknown rollover sprint: {clean} (not a real sprint)"
         )
     with get_conn(db_path) as conn:
+        # HG-08: converge BEFORE the target check (mirrors close_sprint).
+        _converge_sprint_statuses(conn)
         row = conn.execute("SELECT id FROM sprints WHERE id = ?", (sprint_id,)).fetchone()
         if row is None:
             return None
@@ -1666,6 +1690,19 @@ def add_task_link(
         raise HTTPException(
             status_code=422, detail="Subtask link would create a cycle"
         )
+    # HG-07: single-parent guard — the parent read is LIMIT 1 (arbitrary),
+    # so a second subtask parent must not insert. Re-adding the IDENTICAL
+    # link stays idempotent (falls through to INSERT OR IGNORE below).
+    if kind == TASK_LINK_SUBTASK:
+        parent = conn.execute(
+            "SELECT task_id FROM task_links WHERE linked_task_id = ? AND kind = 'subtask'",
+            (linked_id,),
+        ).fetchone()
+        if parent is not None and parent["task_id"] != task_id:
+            raise HTTPException(
+                status_code=422,
+                detail=f"Task already has a subtask parent: {parent['task_id']}",
+            )
     if kind == TASK_LINK_RELATED and linked_id < task_id:
         task_id, linked_id = linked_id, task_id  # canonical order: one row per pair
     conn.execute(

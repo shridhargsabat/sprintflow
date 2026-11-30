@@ -76,6 +76,8 @@ def import_board(
                 detail="Missing permissions: team.manage",
             )
     # M4: body-size + list-length caps, before any validation work.
+    # (HG-05: the ASGI middleware in app.py enforces the byte cap pre-parse;
+    # this in-endpoint check stays as defense-in-depth.)
     try:
         content_length = int(request.headers.get("content-length") or 0)
     except (TypeError, ValueError):
