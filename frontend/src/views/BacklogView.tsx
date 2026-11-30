@@ -34,10 +34,10 @@ export default function BacklogView({ tasks, sprints, onOpenTask, onOpenDetails,
 
   const sortedBacklog = useMemo(() => {
     const statusOrder = { in_progress: 1, in_review: 2, todo: 3, backlog: 4, done: 5 };
-    // Manual (default): server rank order; Array.sort is stable so the
-    // slice keeps the backend's rank-NULLS-LAST + rowid order on ties.
-    if (backlogSort === 'manual') return tasks.slice().sort(rankSort);
-    return tasks.slice().sort((a, b) => {
+    // Manual (default): server rank order; toSorted is stable so it
+    // keeps the backend's rank-NULLS-LAST + rowid order on ties.
+    if (backlogSort === 'manual') return tasks.toSorted(rankSort);
+    return tasks.toSorted((a, b) => {
       if (backlogSort === 'priority') return PRIORITY_META[b.priority].weight - PRIORITY_META[a.priority].weight;
       if (backlogSort === 'due') return (a.dueDate || '9999').localeCompare(b.dueDate || '9999');
       if (backlogSort === 'status') return (statusOrder[a.status] || 9) - (statusOrder[b.status] || 9);
