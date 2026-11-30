@@ -31,6 +31,16 @@ export interface BulkAddMembersResult {
   errors: BulkMemberLineError[];
 }
 
+/**
+ * HG-20: surface the server's real detail in error toasts instead of a
+ * generic fallback. ApiError.message is already parsed by parseErrorMessage
+ * in api.ts, so (like TagsModal) `e.message` IS the specific message
+ * (e.g. 'Cannot roll over to closed sprint: Sprint 14').
+ */
+function errorMessage(e: unknown, fallback: string): string {
+  return e instanceof Error && e.message ? e.message : fallback;
+}
+
 export interface UseBoard {
   team: TeamMember[];
   tasks: Task[];
@@ -147,8 +157,8 @@ export function useBoard(deps: UseBoardDeps): UseBoard {
       setTasks(prev => prev.map(t => (t.id === taskId ? updated : t)));
       const col = STATUS_COLUMNS.find(c => c.id === newStatus);
       showToast(`Saved ${taskId} to ${col ? col.label : newStatus}`, 'success');
-    } catch {
-      showToast('Failed to update task status', 'error');
+    } catch (e) {
+      showToast(errorMessage(e, 'Failed to update task status'), 'error');
     }
   };
 
@@ -157,8 +167,8 @@ export function useBoard(deps: UseBoardDeps): UseBoard {
       const updated = await api.promoteTask(taskId);
       setTasks(prev => prev.map(t => (t.id === taskId ? updated : t)));
       showToast(`Pulled ${taskId} into ${resolveSprintName(sprints, updated.sprint)}`, 'success');
-    } catch {
-      showToast('Failed to promote task', 'error');
+    } catch (e) {
+      showToast(errorMessage(e, 'Failed to promote task'), 'error');
     }
   };
 
@@ -174,8 +184,8 @@ export function useBoard(deps: UseBoardDeps): UseBoard {
         showToast(`Created ${created.id}`, 'success');
       }
       deps.setTaskModal({ open: false, task: null, defaultStatus: 'todo' });
-    } catch {
-      showToast('Failed to save task to SQLite', 'error');
+    } catch (e) {
+      showToast(errorMessage(e, 'Failed to save task to SQLite'), 'error');
     }
   };
 
@@ -185,8 +195,8 @@ export function useBoard(deps: UseBoardDeps): UseBoard {
       setTasks(prev => prev.filter(t => t.id !== taskId));
       deps.setTaskModal({ open: false, task: null, defaultStatus: 'todo' });
       showToast(`Deleted ${taskId}`, 'info');
-    } catch {
-      showToast('Failed to delete task', 'error');
+    } catch (e) {
+      showToast(errorMessage(e, 'Failed to delete task'), 'error');
     }
   };
 
@@ -237,8 +247,8 @@ export function useBoard(deps: UseBoardDeps): UseBoard {
           const extra = warnings.length > 1 ? ` (+${warnings.length - 1} more)` : '';
           showToast(`Import warnings (${warnings.length}): ${warnings[0]}${extra}`, 'info');
         }
-      } catch {
-        showToast('Invalid JSON file or server error', 'error');
+      } catch (e) {
+        showToast(errorMessage(e, 'Invalid JSON file or server error'), 'error');
       }
     };
     reader.readAsText(file);
@@ -253,7 +263,7 @@ export function useBoard(deps: UseBoardDeps): UseBoard {
       setTeam(prev => prev.map(m => (m.id === member.id ? updated : m)));
     } catch (e) {
       setTeam(snapshot);
-      showToast('Failed to update member', 'error');
+      showToast(errorMessage(e, 'Failed to update member'), 'error');
       throw e instanceof Error ? e : new Error('Failed to update member');
     }
   };
@@ -268,8 +278,8 @@ export function useBoard(deps: UseBoardDeps): UseBoard {
       deps.setNewMemberName('');
       deps.setNewMemberRole('');
       showToast(`Added ${created.name} to team`, 'success');
-    } catch {
-      showToast('Failed to add member', 'error');
+    } catch (e) {
+      showToast(errorMessage(e, 'Failed to add member'), 'error');
     }
   };
 
@@ -278,9 +288,10 @@ export function useBoard(deps: UseBoardDeps): UseBoard {
       const created = await api.addMember({ name: user.name, role: 'Engineer', userId: user.id });
       setTeam(prev => [...prev, created]);
       showToast(`Added ${created.name} to team`, 'success');
-    } catch {
-      showToast('Failed to add member', 'error');
-      throw new Error('Failed to add member');
+    } catch (e) {
+      const msg = errorMessage(e, 'Failed to add member');
+      showToast(msg, 'error');
+      throw e instanceof Error ? e : new Error(msg);
     }
   };
 
@@ -298,8 +309,9 @@ export function useBoard(deps: UseBoardDeps): UseBoard {
         'info'
       );
     } catch (e) {
-      showToast('Failed to remove member', 'error');
-      throw e instanceof Error ? e : new Error('Failed to remove member');
+      const msg = errorMessage(e, 'Failed to remove member');
+      showToast(msg, 'error');
+      throw e instanceof Error ? e : new Error(msg);
     }
   };
 
@@ -316,7 +328,7 @@ export function useBoard(deps: UseBoardDeps): UseBoard {
         const created = await api.addMember({ name, role: entry.role?.trim() || 'Engineer' });
         added.push(created);
       } catch (e) {
-        errors.push({ line: entry.line, name, error: e instanceof Error && e.message ? e.message : 'Failed to add member' });
+        errors.push({ line: entry.line, name, error: errorMessage(e, 'Failed to add member') });
       }
     }
     if (added.length > 0) setTeam(prev => [...prev, ...added]);
@@ -330,8 +342,8 @@ export function useBoard(deps: UseBoardDeps): UseBoard {
       const updated = await api.updateSprint(id, patch);
       setSprints(prev => prev.map(s => (s.id === id ? updated : s)));
       showToast(`Updated ${updated.name} sprint settings`, 'success');
-    } catch {
-      showToast('Failed to update sprint', 'error');
+    } catch (e) {
+      showToast(errorMessage(e, 'Failed to update sprint'), 'error');
     }
   };
 
@@ -340,8 +352,8 @@ export function useBoard(deps: UseBoardDeps): UseBoard {
       const created = await api.createSprint(payload);
       await refreshAll();
       showToast(`Created ${created.name}`, 'success');
-    } catch {
-      showToast('Failed to create sprint', 'error');
+    } catch (e) {
+      showToast(errorMessage(e, 'Failed to create sprint'), 'error');
     }
   };
 
@@ -350,8 +362,8 @@ export function useBoard(deps: UseBoardDeps): UseBoard {
       const activated = await api.activateSprint(id);
       await refreshAll();
       showToast(`Activated ${activated.name}`, 'success');
-    } catch {
-      showToast('Failed to activate sprint', 'error');
+    } catch (e) {
+      showToast(errorMessage(e, 'Failed to activate sprint'), 'error');
     }
   };
 
@@ -368,8 +380,8 @@ export function useBoard(deps: UseBoardDeps): UseBoard {
         'success'
       );
       return result;
-    } catch {
-      showToast('Failed to close sprint', 'error');
+    } catch (e) {
+      showToast(errorMessage(e, 'Failed to close sprint'), 'error');
       return null;
     }
   };
@@ -388,8 +400,8 @@ export function useBoard(deps: UseBoardDeps): UseBoard {
         );
       }
       return result;
-    } catch {
-      showToast('Failed to move unfinished tasks', 'error');
+    } catch (e) {
+      showToast(errorMessage(e, 'Failed to move unfinished tasks'), 'error');
       return null;
     }
   };
@@ -399,9 +411,10 @@ export function useBoard(deps: UseBoardDeps): UseBoard {
       const updated = await api.updatePointsScale(scale);
       setPointsScale(updated.scale);
       showToast(`Points scale updated (${updated.scale.join(', ')})`, 'success');
-    } catch {
-      showToast('Failed to update points scale', 'error');
-      throw new Error('Failed to update points scale');
+    } catch (e) {
+      const msg = errorMessage(e, 'Failed to update points scale');
+      showToast(msg, 'error');
+      throw e instanceof Error ? e : new Error(msg);
     }
   };
 
