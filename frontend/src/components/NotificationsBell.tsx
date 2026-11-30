@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Bell, X } from 'lucide-react';
 import { GLASS_MENU, GLASS_PILL } from '../constants';
 import { TOKEN_KEY } from '../api';
@@ -65,6 +65,11 @@ async function fetchNotifications(): Promise<NotificationItem[]> {
 export function NotificationsBell({ onOpenTask }: NotificationsBellProps) {
   const [items, setItems] = useState<NotificationItem[]>([]);
   const [open, setOpen] = useState<boolean>(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const closeMenu = (returnFocus: boolean): void => {
+    setOpen(false);
+    if (returnFocus) triggerRef.current?.focus();
+  };
   const [lastSeen, setLastSeen] = useState<string>(() => {
     try {
       return localStorage.getItem(LAST_SEEN_KEY) || '';
@@ -99,7 +104,7 @@ export function NotificationsBell({ onOpenTask }: NotificationsBellProps) {
     };
   }, [load]);
 
-  useEscapeKey(() => setOpen(false), open);
+  useEscapeKey(() => closeMenu(true), open);
 
   const seenTs = lastSeen ? Date.parse(lastSeen) : 0;
   const unread = items.filter(i => parseCreatedAt(i.created_at) > seenTs).length;
@@ -120,8 +125,12 @@ export function NotificationsBell({ onOpenTask }: NotificationsBellProps) {
   return (
     <div className="relative">
       <button
+        ref={triggerRef}
         type="button"
         onClick={handleBellClick}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-controls="notifications-menu"
         aria-label={unread > 0 ? `Notifications, ${unread} unread` : 'Notifications'}
         className={`relative inline-flex items-center justify-center w-9 h-9 max-lg:w-11 max-lg:h-11 rounded-full ${GLASS_PILL}`}
       >
@@ -140,14 +149,14 @@ export function NotificationsBell({ onOpenTask }: NotificationsBellProps) {
             className="fixed inset-0 z-30 cursor-default bg-transparent border-0 p-0"
             onClick={() => setOpen(false)}
           />
-          <div className={`absolute right-0 mt-2.5 w-80 max-w-[calc(100vw-2rem)] rounded-3xl z-40 overflow-hidden ${GLASS_MENU}`}>
+          <div id="notifications-menu" role="menu" aria-label="Notifications" className={`absolute right-0 mt-2.5 w-80 max-w-[calc(100vw-2rem)] rounded-3xl z-40 overflow-hidden ${GLASS_MENU}`}>
             <div className="px-4 py-3 flex items-center justify-between border-b border-slate-900/10 dark:border-white/10">
               <span className="text-xs font-semibold">
                 Notifications{unread > 0 ? ` (${unread} new)` : ''}
               </span>
               <button
                 type="button"
-                onClick={() => setOpen(false)}
+                onClick={() => closeMenu(true)}
                 aria-label="Dismiss"
                 className="p-1 rounded-full hover:bg-slate-900/5 dark:hover:bg-white/10"
               >

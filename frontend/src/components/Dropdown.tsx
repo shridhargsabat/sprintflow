@@ -163,6 +163,8 @@ export default function Dropdown(props: DropdownProps): React.JSX.Element {
     ? selectedValues.map((v) => options.find((o) => o.value === v)?.label ?? v).join(', ')
     : undefined;
 
+  const activeDescendant = visibleOptions[activeIndex] ? `${baseId}-opt-${activeIndex}` : undefined;
+
   const close = (returnFocus: boolean): void => {
     setOpen(false);
     if (returnFocus) buttonRef.current?.focus();
@@ -408,6 +410,7 @@ export default function Dropdown(props: DropdownProps): React.JSX.Element {
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={listboxId}
+        aria-activedescendant={open && !searchable ? activeDescendant : undefined}
         aria-labelledby={label ? labelId : undefined}
         aria-label={label ? undefined : placeholder}
         title={multi && multiCount > 0 ? multiTitles : undefined}
@@ -443,6 +446,11 @@ export default function Dropdown(props: DropdownProps): React.JSX.Element {
               <input
                 ref={searchRef}
                 type="text"
+                role="combobox"
+                aria-expanded="true"
+                aria-controls={listboxId}
+                aria-autocomplete="list"
+                aria-activedescendant={activeDescendant}
                 value={query}
                 onChange={(e) => {
                   setQuery(e.target.value);
@@ -460,7 +468,6 @@ export default function Dropdown(props: DropdownProps): React.JSX.Element {
               role="listbox"
               aria-labelledby={label ? labelId : undefined}
               aria-label={label ? undefined : placeholder}
-              aria-activedescendant={visibleOptions[activeIndex] ? `${baseId}-opt-${activeIndex}` : undefined}
               tabIndex={-1}
               onKeyDown={onListKeyDown}
               style={menuPos.listMaxH != null ? { maxHeight: menuPos.listMaxH } : undefined}
@@ -496,7 +503,6 @@ export default function Dropdown(props: DropdownProps): React.JSX.Element {
             role="listbox"
             aria-labelledby={label ? labelId : undefined}
             aria-label={label ? undefined : placeholder}
-            aria-activedescendant={visibleOptions[activeIndex] ? `${baseId}-opt-${activeIndex}` : undefined}
             tabIndex={-1}
             onKeyDown={onListKeyDown}
             ref={(el) => {

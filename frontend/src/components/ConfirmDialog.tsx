@@ -1,6 +1,5 @@
 import { useEffect, useRef } from 'react';
 import type React from 'react';
-import { useEscapeKey } from '../hooks/useEscapeKey';
 import { Modal } from './Modal';
 
 export interface ConfirmDialogProps {
@@ -24,7 +23,6 @@ export function ConfirmDialog({
   onConfirm,
   onCancel
 }: ConfirmDialogProps): React.JSX.Element | null {
-  useEscapeKey(onCancel, open);
   const cancelRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {

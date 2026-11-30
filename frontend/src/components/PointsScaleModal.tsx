@@ -1,6 +1,5 @@
 import { useMemo, useState } from 'react';
 import { GLASS_PILL, DEFAULT_POINTS_SCALE } from '../constants';
-import { useEscapeKey } from '../hooks/useEscapeKey';
 import { Modal } from './Modal';
 import { EyebrowBadge } from './EyebrowBadge';
 import { ErrorBanner } from './ErrorBanner';
@@ -29,7 +28,6 @@ function parseScaleInput(raw: string): { values: number[]; error: string | null 
 }
 
 export function PointsScaleModal({ scale, onClose, onSave }: PointsScaleModalProps) {
-  useEscapeKey(onClose);
   const [raw, setRaw] = useState<string>(scale.join(', '));
 
   const { values, error } = useMemo(() => parseScaleInput(raw), [raw]);
@@ -40,10 +38,11 @@ export function PointsScaleModal({ scale, onClose, onSave }: PointsScaleModalPro
   return (
     <Modal
       onClose={onClose}
+      labelledBy="points-scale-title"
       title={
         <div className="flex items-center gap-2">
           <EyebrowBadge tone="violet" shrink={false}>POINTS</EyebrowBadge>
-          <h3 className="text-base font-semibold">Story Points Scale</h3>
+          <h3 id="points-scale-title" className="text-base font-semibold">Story Points Scale</h3>
         </div>
       }
       footer={

@@ -400,7 +400,7 @@ export default function DashboardView({
             const focus = active[0] || nextDue;
 
             return (
-              <div key={member.id} onClick={() => onSelectAssignee(member.id)} className={`cursor-pointer group rounded-[22px] p-3.5 flex flex-col justify-between gap-2.5 ${GLASS_SUBCARD}`}>
+              <button key={member.id} type="button" onClick={() => onSelectAssignee(member.id)} className={`group w-full text-left rounded-[22px] p-3.5 flex flex-col justify-between gap-2.5 ${GLASS_SUBCARD}`}>
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2.5 min-w-0">
                     <div className={`w-9 h-9 rounded-full ${member.color} text-white text-xs font-bold flex items-center justify-center shrink-0`}>{getInitials(member.name)}</div>
@@ -430,7 +430,7 @@ export default function DashboardView({
                     <div className={`h-full rounded-full ${barClass}`} style={{ width: `${barPct}%` }} />
                   </div>
                 </div>
-              </div>
+              </button>
             );
           })}
         </div>
@@ -456,7 +456,7 @@ export default function DashboardView({
             const due = getDueMeta(t.dueDate, t.status);
             const names = assigneeNames(t.assignees);
             return (
-              <div key={t.id} onClick={() => onOpenDetails(t)} className={`cursor-pointer p-3.5 rounded-[22px] ${GLASS_SUBCARD}`}>
+              <button key={t.id} type="button" onClick={() => onOpenDetails(t)} className={`w-full text-left p-3.5 rounded-[22px] ${GLASS_SUBCARD}`}>
                 <div className="flex items-start justify-between gap-2 mb-1.5">
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5 mb-0.5">
@@ -476,7 +476,7 @@ export default function DashboardView({
                   </span>
                   <span className={due.cls}>{due.text}</span>
                 </div>
-              </div>
+              </button>
             );
           })}
         </div>
@@ -501,7 +501,7 @@ export default function DashboardView({
             const names = assigneeNames(t.assignees) || 'Unassigned';
             const [mon, day] = formatShortDate(t.dueDate).split(' ');
             return (
-              <div key={t.id} onClick={() => onOpenDetails(t)} className="cursor-pointer flex items-center justify-between gap-3 p-2.5 rounded-2xl hover:bg-white/60 dark:hover:bg-white/[0.08] transition-colors">
+              <button key={t.id} type="button" onClick={() => onOpenDetails(t)} className="w-full text-left flex items-center justify-between gap-3 p-2.5 rounded-2xl hover:bg-white/60 dark:hover:bg-white/[0.08] transition-colors">
                 <div className="flex items-center gap-3 min-w-0">
                   <div className="w-12 text-center py-1 rounded-2xl bg-white/70 dark:bg-white/10 border border-white/80 dark:border-white/15 shrink-0">
                     <p className="text-[10px] font-bold uppercase text-slate-500 dark:text-slate-400">{mon}</p>
@@ -516,7 +516,7 @@ export default function DashboardView({
                   </div>
                 </div>
                 <span className={`w-2.5 h-2.5 rounded-full ${p.dot} shrink-0`} />
-              </div>
+              </button>
             );
           })}
         </div>
@@ -542,14 +542,14 @@ export default function DashboardView({
             const names = assigneeNames(t.assignees) || 'Unassigned';
             return (
               <div key={t.id} className={`flex items-center justify-between gap-2.5 p-3 rounded-[22px] ${GLASS_SUBCARD}`}>
-                <div onClick={() => onOpenDetails(t)} className="cursor-pointer min-w-0 flex-1">
+                <button type="button" onClick={() => onOpenDetails(t)} className="min-w-0 flex-1 text-left">
                   <div className="flex items-center gap-1.5 mb-0.5">
                     <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border ${p.pill}`}>{p.label}</span>
                     <span className="text-[10px] text-slate-500 dark:text-slate-400 font-semibold">{t.id} · {t.points} pts</span>
                   </div>
                   <p className="text-xs font-semibold truncate">{t.title}</p>
                   <p className="text-[10px] text-slate-600 dark:text-slate-400">{names} · Target {formatShortDate(t.dueDate)}</p>
-                </div>
+                </button>
                 <GlassTooltip label="Pull into sprint" position="bottom" className="inline-flex shrink-0">
                   <button type="button" onClick={() => onPromoteTask(t.id)} className={`px-3 py-1.5 rounded-full text-[11px] font-semibold hover:text-blue-600 ${GLASS_PILL}`}>
                     Pull to Sprint

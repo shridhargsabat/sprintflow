@@ -88,7 +88,7 @@ export default function KanbanView({ tasks, onOpenTask, onOpenDetails, onMoveTas
                     <span className="text-[10px] font-semibold text-slate-500 dark:text-slate-400">{colPts} pts</span>
                   </GlassTooltip>
                   <GlassTooltip label={`Add ${col.label} task`}>
-                    <button type="button" onClick={() => onOpenTask(null, col.id)} className="w-6 h-6 rounded-full hover:bg-white/80 dark:hover:bg-white/15 flex items-center justify-center">
+                    <button type="button" onClick={() => onOpenTask(null, col.id)} aria-label={`Add ${col.label} task`} className="w-6 h-6 rounded-full hover:bg-white/80 dark:hover:bg-white/15 flex items-center justify-center">
                       <Plus className="w-3.5 h-3.5" />
                     </button>
                   </GlassTooltip>
@@ -141,8 +141,10 @@ export default function KanbanView({ tasks, onOpenTask, onOpenDetails, onMoveTas
                         <span className="text-[10px] font-bold text-slate-500">{t.id}</span>
                         <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border ${p.pill}`}>{p.label}</span>
                       </div>
-                      <h4 onClick={() => onOpenDetails(t)} className="cursor-pointer text-xs font-semibold leading-snug mb-2 group-hover:text-blue-600 dark:group-hover:text-blue-300">
-                        {t.title}
+                      <h4 className="text-xs font-semibold leading-snug mb-2">
+                        <button type="button" onClick={() => onOpenDetails(t)} className="cursor-pointer text-left group-hover:text-blue-600 dark:group-hover:text-blue-300">
+                          {t.title}
+                        </button>
                       </h4>
                       <div className="flex flex-wrap items-center gap-1.5 mb-3">
                         <TagPills tags={t.tags} />

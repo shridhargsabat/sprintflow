@@ -1,6 +1,6 @@
 import type * as React from 'react';
 import type { RefObject } from 'react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   Database,
   Download,
@@ -67,12 +67,14 @@ export default function Header({
   fileInputRef,
   onOpenTask,
 }: HeaderProps) {
-  useEscapeKey(onCloseMenu, menuOpen);
+  const userTriggerRef = useRef<HTMLButtonElement>(null);
+  const dataTriggerRef = useRef<HTMLButtonElement>(null);
+  useEscapeKey(() => { onCloseMenu(); dataTriggerRef.current?.focus(); }, menuOpen);
   const { user, logout } = useAuth();
   const { can } = usePermissions();
   const isAdmin = can('team.manage');
   const [userMenuOpen, setUserMenuOpen] = useState(false);
-  useEscapeKey(() => setUserMenuOpen(false), userMenuOpen);
+  useEscapeKey(() => { setUserMenuOpen(false); userTriggerRef.current?.focus(); }, userMenuOpen);
   return (
     <>
       {/* Ambient Mesh Wallpaper */}
@@ -118,6 +120,7 @@ export default function Header({
                   key={tab.id}
                   type="button"
                   onClick={() => onSelectView(tab.id as ViewId)}
+                  aria-current={active ? 'page' : undefined}
                   className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs sm:text-sm transition-all duration-200 ${
                     active
                       ? 'font-semibold bg-white/90 dark:bg-white/20 text-blue-600 dark:text-white shadow-sm'
@@ -143,9 +146,13 @@ export default function Header({
               <div className="relative hidden md:block">
                 <GlassTooltip label={`${user.email} · ${user.role}`} position="bottom" hide={userMenuOpen}>
                   <button
+                    ref={userTriggerRef}
                     type="button"
                     onClick={() => { onCloseMenu(); setUserMenuOpen(o => !o); }}
                     aria-label="User menu"
+                    aria-haspopup="menu"
+                    aria-expanded={userMenuOpen}
+                    aria-controls="user-menu"
                     className={`inline-flex items-center gap-2 pl-1 pr-1 lg:pr-3 py-1 rounded-full text-xs font-medium ${GLASS_PILL}`}
                   >
                     <span className="w-7 h-7 max-lg:w-9 max-lg:h-9 rounded-full bg-gradient-to-br from-sky-400 to-indigo-500 text-white text-[10px] font-bold flex items-center justify-center shrink-0">
@@ -155,7 +162,7 @@ export default function Header({
                   </button>
                 </GlassTooltip>
                 {userMenuOpen && (
-                  <div className={`lg-dropdown absolute right-0 mt-2.5 w-60 rounded-3xl py-2 z-40 ${GLASS_MENU}`}>
+                  <div id="user-menu" role="menu" aria-label="User menu" className={`lg-dropdown absolute right-0 mt-2.5 w-60 rounded-3xl py-2 z-40 ${GLASS_MENU}`}>
                     <div className="px-4 py-2.5 flex items-center gap-2.5">
                       <span className="w-9 h-9 rounded-full bg-gradient-to-br from-sky-400 to-indigo-500 text-white text-xs font-bold flex items-center justify-center shrink-0">
                         {getInitials(user.name)}
@@ -204,16 +211,20 @@ export default function Header({
             <div className="relative">
               <GlassTooltip label="Data options: export, import, reset" position="bottom" hide={menuOpen}>
                 <button
+                  ref={dataTriggerRef}
                   type="button"
                   onClick={() => { setUserMenuOpen(false); onOpenMenu(); }}
                   aria-label="Data options"
+                  aria-haspopup="menu"
+                  aria-expanded={menuOpen}
+                  aria-controls="data-menu"
                   className={`inline-flex items-center justify-center w-9 h-9 max-lg:w-11 max-lg:h-11 rounded-full ${GLASS_PILL}`}
                 >
                   <MoreVertical className="w-4 h-4" />
                 </button>
               </GlassTooltip>
               {menuOpen && (
-                <div className={`lg-dropdown absolute right-0 mt-2.5 w-52 rounded-3xl py-2 z-40 ${GLASS_MENU}`}>
+                <div id="data-menu" role="menu" aria-label="Data options" className={`lg-dropdown absolute right-0 mt-2.5 w-52 rounded-3xl py-2 z-40 ${GLASS_MENU}`}>
                   <button type="button" onClick={() => { onCloseMenu(); onOpenTeam(); }} className="lg:hidden w-full px-4 py-2 text-left text-xs font-medium dark:[text-shadow:0_1px_2px_rgba(0,0,0,0.6)] hover:bg-slate-900/5 dark:hover:bg-white/10 flex items-center gap-2.5">
                     <Users className="w-3.5 h-3.5" /> Manage Team
                   </button>
@@ -279,6 +290,7 @@ export default function Header({
                 key={tab.id}
                 type="button"
                 onClick={() => onSelectView(tab.id as ViewId)}
+                aria-current={active ? 'page' : undefined}
                 className={`flex-1 flex items-center justify-center gap-0.5 px-1 min-h-[44px] rounded-full text-xs whitespace-nowrap transition-all duration-200 ${
                   active
                     ? 'font-semibold bg-white/90 dark:bg-white/20 text-blue-600 dark:text-white shadow-sm'

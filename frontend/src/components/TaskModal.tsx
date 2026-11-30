@@ -4,7 +4,6 @@ import Calendar from './Calendar';
 import { Modal } from './Modal';
 import { EyebrowBadge } from './EyebrowBadge';
 import { ErrorBanner } from './ErrorBanner';
-import { useEscapeKey } from '../hooks/useEscapeKey';
 import { api, type Tag, type UserDirectoryEntry } from '../api';
 import { usePermissions } from '../auth/usePermissions';
 import { GLASS_PILL, DEFAULT_POINTS_SCALE, STATUS_COLUMNS } from '../constants';
@@ -41,7 +40,6 @@ function toSprintOptionValue(sprints: SprintConfig[], ref: string): string {
 }
 
 export function TaskModal({ task, defaultStatus, defaultSprint, sprints, team, pointsScale, onClose, onSave, onDelete }: TaskModalProps) {
-  useEscapeKey(onClose);
   const { can } = usePermissions();
   const canManage = can('team.manage');
   const [pickerError, setPickerError] = useState<string | null>(null);
@@ -158,11 +156,12 @@ export function TaskModal({ task, defaultStatus, defaultSprint, sprints, team, p
   return (
     <Modal
       onClose={onClose}
+      labelledBy="task-modal-title"
       bodyClassName="p-6"
       title={
         <div className="flex items-center gap-2">
           <EyebrowBadge shrink={false}>{task ? task.id : 'NEW'}</EyebrowBadge>
-          <h3 className="text-base font-semibold">{task ? 'Edit Sprint Task' : 'Create Sprint Task'}</h3>
+          <h3 id="task-modal-title" className="text-base font-semibold">{task ? 'Edit Sprint Task' : 'Create Sprint Task'}</h3>
         </div>
       }
     >
