@@ -3,6 +3,7 @@ import { AlertCircle } from 'lucide-react';
 import { PRIORITY_META } from './constants';
 import { api } from './api';
 import { useBoard } from './hooks/useBoard';
+import { useDarkMode } from './hooks/useDarkMode';
 import { useHashRoute } from './hooks/useHashRoute';
 import { TaskModal } from './components/TaskModal';
 import { TaskDetailsModal } from './components/TaskDetailsModal';
@@ -22,7 +23,7 @@ const MyWorkView = lazy(() => import('./views/MyWorkView'));
 import type { PriorityFilter, Task, TaskFormValues, TaskModalState, TaskStatus } from './types';
 
 export default function BoardApp() {
-  const [darkMode, setDarkMode] = useState<boolean>(false);
+  const { darkMode, toggleDarkMode } = useDarkMode();
 
   // Hash-routed: refresh/deep-link preserves the view; nav clicks push
   // history entries so back/forward walks views. Unknown hash -> dashboard.
@@ -213,16 +214,17 @@ export default function BoardApp() {
   };
 
   return (
-    <div className={darkMode ? 'dark' : ''}>
+    // .dark lives on <html> now (useDarkMode + pre-paint); this is just layout.
+    <div>
       <div
-        className="min-h-screen relative overflow-x-hidden text-slate-900 dark:text-slate-100 transition-colors duration-300"
+        className="min-h-dvh relative overflow-x-hidden text-slate-900 dark:text-slate-100 transition-colors duration-300"
         style={{ fontFamily: '-apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Inter Variable", "Inter", sans-serif' }}
       >
         <Header
           activeView={activeView}
           onSelectView={setActiveView}
           darkMode={darkMode}
-          onToggleDark={() => setDarkMode(d => !d)}
+          onToggleDark={toggleDarkMode}
           menuOpen={menuOpen}
           onOpenMenu={() => setMenuOpen(o => !o)}
           onCloseMenu={() => setMenuOpen(false)}
