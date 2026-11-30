@@ -77,7 +77,7 @@ export default function LoginView(): ReactElement {
   return (
     <div
       className="min-h-screen relative overflow-hidden flex items-center justify-center px-4 text-slate-900 dark:text-slate-100"
-      style={{ fontFamily: '-apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Inter Variable", "Inter", sans-serif' }}
+      style={{ fontFamily: '-apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Inter Variable", "Inter", sans-serif', fontSizeAdjust: 'from-font' }}
     >
       {/* Ambient Mesh Wallpaper (visible through the glass card) */}
       <div className="fixed inset-0 -z-10 pointer-events-none overflow-hidden bg-[#f3f5fa] dark:bg-[#050814]">
@@ -154,7 +154,7 @@ export default function LoginView(): ReactElement {
             disabled={busy}
             className="lg-press mt-1 w-full rounded-full bg-gradient-to-b from-[#0a84ff] to-[#0066dc] text-white text-sm font-semibold py-2.5 px-5 min-h-[44px] md:min-h-0 flex items-center justify-center gap-2 shadow-[0_10px_28px_-8px_rgba(10,132,255,0.6),inset_0_1px_1px_rgba(255,255,255,0.45)] disabled:opacity-60 disabled:cursor-wait"
           >
-            {busy && <Loader2 className="w-4 h-4 animate-spin" />}
+            {busy && <Loader2 className="w-4 h-4 motion-safe:animate-spin" />}
             {busy ? 'Signing in…' : 'Sign in'}
           </button>
         </form>
@@ -162,7 +162,7 @@ export default function LoginView(): ReactElement {
           <div className="mt-4 border-t border-slate-500/10 pt-4">
             <button type="button" disabled={busy || demoBusy} onClick={onTryDemo}
               className="lg-press w-full rounded-full text-sm font-semibold py-2.5 px-5 min-h-[44px] md:min-h-0 flex items-center justify-center gap-2 bg-white/60 dark:bg-white/10 border border-white/80 dark:border-white/15 backdrop-blur transition disabled:opacity-60 disabled:cursor-wait">
-              {demoBusy && <Loader2 className="w-4 h-4 animate-spin" />}
+              {demoBusy && <Loader2 className="w-4 h-4 motion-safe:animate-spin" />}
               {demoBusy ? 'Preparing demo…' : 'Try the demo'}
             </button>
             <p className="mt-2 text-center text-[11px] text-slate-500 dark:text-slate-400">Fresh sample workspace · resets on every demo login · local evaluation only</p>
