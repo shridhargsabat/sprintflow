@@ -28,7 +28,9 @@ export function rankNeighbors(
   const inBucket = (t: Task): boolean =>
     t.id !== mover.id && t.sprint === mover.sprint && t.status === mover.status;
   const before = ordered.slice(insertAt < 0 ? 0 : insertAt).find(inBucket) ?? null;
-  const after = ordered.slice(0, insertAt < 0 ? 0 : insertAt).reverse().find(inBucket) ?? null;
+  // MWG-L5: bounded findLast instead of slice().reverse().find() — same
+  // window, no throwaway reversed copy on every card drop.
+  const after = ordered.slice(0, insertAt < 0 ? 0 : insertAt).findLast(inBucket) ?? null;
   return { beforeId: before?.id ?? null, afterId: after?.id ?? null };
 }
 

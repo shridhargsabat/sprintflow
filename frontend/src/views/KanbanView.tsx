@@ -72,7 +72,9 @@ export default function KanbanView({ tasks, onOpenTask, onOpenDetails, onMoveTas
               style={{ animationDelay: `${colIdx * 60}ms` }} className={`lg-enter rounded-[28px] p-3.5 flex flex-col gap-3 min-h-0 md:min-h-[280px] transition-all duration-300 backdrop-blur-2xl backdrop-saturate-150 ${
                 dragOverCol === col.id
                   ? 'bg-blue-500/15 border-2 border-blue-500/60'
-                  : 'bg-white/40 dark:bg-white/[0.04] border border-white/65 dark:border-white/[0.10]'
+                  // MWG-L8: constant border-2 in the idle state too — the old
+                  // border->border-2 swap caused a 1px reflow mid-drag.
+                  : 'bg-white/40 dark:bg-white/[0.04] border-2 border-white/65 dark:border-white/[0.10]'
               }`}
             >
               <div className="flex items-center justify-between px-1.5 pt-0.5">

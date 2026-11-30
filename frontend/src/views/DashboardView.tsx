@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import {
   Flag,
   CalendarClock,
@@ -6,30 +6,19 @@ import {
   UserCog,
   Pencil
 } from 'lucide-react';
-import {
-  ResponsiveContainer,
-  PieChart,
-  Pie,
-  Cell,
-  Tooltip as RechartsTooltip,
-  AreaChart,
-  Area,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Line
-} from 'recharts';
-import type { PriorityFilter, SprintConfig, SprintLoadEntry, SprintReport, Task, TaskPriority, TaskStatus, TeamMember } from '../types';
+import type { PriorityFilter, SprintConfig, SprintLoadEntry, SprintReport, Task, TaskStatus, TeamMember } from '../types';
 import { api } from '../api';
 import GlassTooltip from '../components/GlassTooltip';
 import AssigneeCluster, { assigneeNames } from '../components/AssigneeCluster';
-import { GlassChartTooltip } from '../components/GlassChartTooltip';
-import { CumulativeFlowChart } from '../components/CumulativeFlowChart';
 import { EmptyState } from '../components/EmptyState';
 import DueDigest from '../components/DueDigest';
 import { PRIORITY_META, GLASS_PANEL, GLASS_SUBCARD, GLASS_PILL, todayISO } from '../constants';
-import { getInitials, formatShortDate, getDueMeta, addWorkingDaysISO, workingDaysBetween } from '../utils/format';
+import { getInitials, formatShortDate, getDueMeta, workingDaysBetween } from '../utils/format';
 import { resolveSprintName } from '../utils/sprint';
+
+// MWG-M23: recharts-backed sections (Priority Mix, Burndown, Cumulative Flow)
+// load on idle after first paint; KPIs/lists above and below stay eager.
+const DashboardCharts = lazy(() => import('../components/DashboardCharts'));
 
 export interface DashboardViewProps {
   tasks: Task[];
@@ -47,6 +36,34 @@ export interface DashboardViewProps {
   onOpenBacklog: () => void;
   onSelectAssignee: (memberId: string) => void;
   onOpenTeam: () => void;
+}
+
+// MWG-M23: fixed-height skeleton matching the three chart cells' grid
+// spans. The first row's height is set by the eager hero card, so these
+// min-heights only guard narrow states; the CFD cell's min-h matches its
+// rendered ~320px so that row doesn't jump when charts resolve.
+function DashboardChartsSkeleton() {
+  return (
+    <>
+      <div aria-hidden="true" className={`md:col-span-3 lg:col-span-3 rounded-[32px] p-5 min-h-[320px] ${GLASS_PANEL}`}>
+        <div className="h-4 w-28 rounded-full bg-slate-400/20 animate-pulse mb-3" />
+        <div className="h-40 w-full rounded-2xl bg-slate-400/15 animate-pulse" />
+        <div className="grid grid-cols-2 gap-2 mt-2">
+          {[0, 1, 2, 3].map(i => (
+            <div key={i} className="h-7 rounded-full bg-slate-400/15 animate-pulse" />
+          ))}
+        </div>
+      </div>
+      <div aria-hidden="true" className={`md:col-span-3 lg:col-span-4 rounded-[32px] p-5 min-h-[288px] ${GLASS_PANEL}`}>
+        <div className="h-4 w-32 rounded-full bg-slate-400/20 animate-pulse mb-3" />
+        <div className="h-48 w-full rounded-2xl bg-slate-400/15 animate-pulse mt-2" />
+      </div>
+      <div aria-hidden="true" className={`md:col-span-6 lg:col-span-12 rounded-[32px] p-5 min-h-[320px] ${GLASS_PANEL}`}>
+        <div className="h-4 w-36 rounded-full bg-slate-400/20 animate-pulse mb-3" />
+        <div className="h-56 w-full rounded-2xl bg-slate-400/15 animate-pulse mt-2" />
+      </div>
+    </>
+  );
 }
 
 export default function DashboardView({
@@ -83,15 +100,6 @@ export default function DashboardView({
       criticalOpen: tasks.filter(t => t.priority === 'critical' && t.status !== 'done').length
     };
   }, [tasks, backlogTasks]);
-
-  const priorityData = useMemo(() => {
-    return (Object.keys(PRIORITY_META) as TaskPriority[]).map(key => ({
-      key,
-      name: PRIORITY_META[key].label,
-      value: tasks.filter(t => t.priority === key).length,
-      color: PRIORITY_META[key].color
-    }));
-  }, [tasks]);
 
   // Sprint shown in the hero (same id-or-name match rule as sprintHeader).
   // Only real sprints fetch a report — Backlog/all views keep local math.
@@ -130,37 +138,6 @@ export default function DashboardView({
     }
     return { done: kpis.donePts, total: kpis.totalPts, pct: kpis.pct };
   }, [reportForView, kpis]);
-
-  const burndownData = useMemo(() => {
-    const total = kpis.totalPts;
-    const remaining = Math.max(0, kpis.totalPts - kpis.donePts);
-    const activeSprint = sprints.find(s => s.id === sprintFilter || s.name === sprintFilter)
-      ?? (activeSprintId ? sprints.find(s => s.id === activeSprintId) : undefined)
-      ?? sprints[0]
-      ?? null;
-    let labels = ['Nov 23', 'Nov 25', 'Nov 27', 'Nov 29', 'Dec 1', 'Dec 3', 'Dec 6'];
-    if (activeSprint) {
-      const len = Math.max(1, activeSprint.lengthDays);
-      // Spread at most 7 ticks over the working days; fewer ticks than days
-      // would round offsets onto the same date (dupe labels on short sprints).
-      const tickCount = len <= 1 ? 2 : Math.min(7, len);
-      labels = Array.from({ length: tickCount }, (_, i) => {
-        const offset = Math.round((i * (len - 1)) / (tickCount - 1));
-        return formatShortDate(addWorkingDaysISO(activeSprint.startDate, offset));
-      });
-    }
-    return labels.map((day, i) => ({
-      day,
-      ideal: Math.round(total * (1 - i / (labels.length - 1))),
-      remaining: i === 0 ? total : i === 1 ? Math.round(total - kpis.donePts * 0.65) : i === 2 ? remaining : null
-    }));
-  }, [kpis.totalPts, kpis.donePts, sprints, sprintFilter, activeSprintId]);
-
-  const burndownOnTrack = useMemo(() => {
-    const remaining = Math.max(0, kpis.totalPts - kpis.donePts);
-    const targetDay3 = burndownData[2] ? burndownData[2].ideal : 0;
-    return remaining <= targetDay3 + 3;
-  }, [kpis.totalPts, kpis.donePts, burndownData]);
 
   const sprintHeader = useMemo(() => {
     const matched = sprints.find(s => s.id === sprintFilter || s.name === sprintFilter);
@@ -257,7 +234,7 @@ export default function DashboardView({
               </div>
             </div>
             <div data-testid="commitment-bar" role="progressbar" aria-valuenow={commitment.pct} aria-valuemin={0} aria-valuemax={100} aria-label="Sprint commitment: completed versus committed points" title={`${commitment.done} of ${commitment.total} committed points completed`} className="w-full h-3 rounded-full bg-black/15 p-0.5 border border-white/20 overflow-hidden">
-              <div className="h-full rounded-full bg-gradient-to-r from-white/95 via-sky-100 to-emerald-200 transition-all duration-500" style={{ width: `${commitment.pct}%` }} />
+              <div className="h-full w-full origin-left rounded-full bg-gradient-to-r from-white/95 via-sky-100 to-emerald-200 transition-transform duration-500" style={{ transform: `scaleX(${commitment.pct / 100})` }} />
             </div>
             <p className="text-[10px] text-white/70 text-right">completed vs committed</p>
           </div>
@@ -280,85 +257,21 @@ export default function DashboardView({
         </div>
       </div>
 
-      <div className={`lg-enter lg-delay-2 lg-card-hover md:col-span-3 lg:col-span-3 rounded-[32px] p-5 flex flex-col justify-between ${GLASS_PANEL}`}>
-        <div className="flex items-center justify-between mb-2">
-          <div>
-            <h3 className="text-sm font-semibold tracking-tight">Priority Mix</h3>
-            <p className="text-[11px] text-slate-600 dark:text-slate-400">Tap to filter Kanban</p>
-          </div>
-          <span className="w-9 h-9 rounded-full bg-amber-500/15 border border-amber-400/30 text-amber-600 dark:text-amber-300 flex items-center justify-center">
-            <Flag className="w-4 h-4" />
-          </span>
-        </div>
-        <div className="h-40 w-full">
-          <ResponsiveContainer width="100%" height="100%">
-            <PieChart>
-              <Pie data={priorityData.some(d => d.value > 0) ? priorityData : [{ name: 'Empty', value: 1, color: '#cbd5e1' }]} dataKey="value" nameKey="name" innerRadius={44} outerRadius={66} paddingAngle={4} strokeWidth={0}>
-                {(priorityData.some(d => d.value > 0) ? priorityData : [{ color: '#cbd5e1' }]).map((entry, idx) => (
-                  <Cell key={idx} fill={entry.color} />
-                ))}
-              </Pie>
-              <RechartsTooltip content={<GlassChartTooltip />} />
-            </PieChart>
-          </ResponsiveContainer>
-        </div>
-        <div className="grid grid-cols-2 gap-2 mt-2">
-          {priorityData.map(item => (
-            <GlassTooltip key={item.key} label={`Filter ${item.name} in Kanban`} className="block">
-              <button type="button" onClick={() => onOpenKanban(item.key)} className={`w-full flex items-center justify-between px-3 py-1.5 rounded-full text-left ${GLASS_SUBCARD}`}>
-                <span className="flex items-center gap-1.5 text-[11px] font-medium">
-                  <span className={`w-2 h-2 rounded-full ${PRIORITY_META[item.key].dot}`} />
-                  {item.name}
-                </span>
-                <span className="text-xs font-bold">{item.value}</span>
-              </button>
-            </GlassTooltip>
-          ))}
-        </div>
-      </div>
-
-      <div className={`lg-enter lg-delay-3 lg-card-hover md:col-span-3 lg:col-span-4 rounded-[32px] p-5 flex flex-col justify-between ${GLASS_PANEL}`}>
-        <div className="flex items-center justify-between mb-2">
-          <div>
-            <h3 className="text-sm font-semibold tracking-tight">Sprint Burndown</h3>
-            <p className="text-[11px] text-slate-600 dark:text-slate-400">Ideal vs. remaining story points</p>
-          </div>
-          <GlassTooltip label={burndownOnTrack ? 'Sprint pace on track' : 'Sprint pace slightly behind'}>
-            <span className={`inline-flex items-center px-3 py-1 rounded-full text-[11px] font-semibold border ${burndownOnTrack ? 'bg-emerald-500/15 text-emerald-700 border-emerald-400/30 dark:text-emerald-300' : 'bg-amber-500/15 text-amber-800 border-amber-400/30 dark:text-amber-300'}`}>
-              {burndownOnTrack ? 'On Track' : 'Slightly Behind'}
-            </span>
-          </GlassTooltip>
-        </div>
-        <div className="h-48 w-full mt-2">
-          {kpis.totalPts === 0 ? (
-            <div className="h-full w-full flex items-center justify-center">
-              <p className="text-xs text-slate-500 dark:text-slate-400 text-center px-6">No story points in this sprint yet.<br />Add tasks with points to track burndown.</p>
-            </div>
-          ) : (
-          <ResponsiveContainer width="100%" height="100%">
-            <AreaChart data={burndownData} margin={{ top: 8, right: 8, left: -24, bottom: 0 }}>
-              <defs>
-                <linearGradient id="burnGradLive" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#0a84ff" stopOpacity={0.32} />
-                  <stop offset="95%" stopColor="#0a84ff" stopOpacity={0} />
-                </linearGradient>
-              </defs>
-              <CartesianGrid strokeDasharray="3 3" stroke={darkMode ? 'rgba(255,255,255,0.08)' : 'rgba(15,23,42,0.08)'} vertical={false} />
-              <XAxis dataKey="day" tick={{ fontSize: 10, fill: darkMode ? '#94a3b8' : '#475569' }} axisLine={false} tickLine={false} />
-              <YAxis tick={{ fontSize: 10, fill: darkMode ? '#94a3b8' : '#475569' }} axisLine={false} tickLine={false} />
-              <RechartsTooltip
-                content={<GlassChartTooltip />}
-                cursor={{ stroke: darkMode ? 'rgba(255,255,255,0.25)' : 'rgba(15,23,42,0.20)', strokeWidth: 1 }}
-              />
-              <Line type="monotone" dataKey="ideal" stroke="#94a3b8" strokeDasharray="5 5" dot={false} strokeWidth={1.5} name="Ideal" />
-              <Area type="monotone" dataKey="remaining" stroke="#0a84ff" fill="url(#burnGradLive)" strokeWidth={2.5} dot={{ r: 3.5, fill: '#0a84ff' }} connectNulls={false} name="Remaining Pts" />
-            </AreaChart>
-          </ResponsiveContainer>
-          )}
-        </div>
-      </div>
-
-      <CumulativeFlowChart sprintId={activeSprintId ?? matchedSprint?.id ?? null} darkMode={darkMode} />
+      {/* MWG-M23: charts load lazily — the skeleton holds the same grid
+          spans at fixed heights so the swap doesn't shift layout (no CLS). */}
+      <Suspense fallback={<DashboardChartsSkeleton />}>
+        <DashboardCharts
+          tasks={tasks}
+          totalPts={kpis.totalPts}
+          donePts={kpis.donePts}
+          sprints={sprints}
+          sprintFilter={sprintFilter}
+          activeSprintId={activeSprintId}
+          cfdSprintId={activeSprintId ?? matchedSprint?.id ?? null}
+          darkMode={darkMode}
+          onOpenKanban={onOpenKanban}
+        />
+      </Suspense>
 
       <div className="lg-enter lg-delay-3 md:col-span-6 lg:col-span-12">
         <DueDigest tasks={tasks} scopeLabel={sprintHeader.badge} team={team} onOpenDetails={onOpenDetails} />
