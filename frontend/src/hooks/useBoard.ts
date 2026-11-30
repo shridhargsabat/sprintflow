@@ -82,12 +82,39 @@ export function useBoard(deps: UseBoardDeps): UseBoard {
   const refreshAll = async (): Promise<void> => {
     try {
       setApiError('');
-      const [teamData, tasksData, sprintsData] = await Promise.all([
+      // HG-01: per-slice fail-soft — a viewer 403 on /team must not discard
+      // the permitted tasks+sprints (Promise.all rejected the whole batch,
+      // leaving an empty board). Each slice settles independently.
+      const [teamRes, tasksRes, sprintsRes] = await Promise.allSettled([
         api.getTeam(), api.getTasks(), api.getSprints()
       ]);
-      setTeam(teamData);
-      setTasks(tasksData);
-      setSprints(sprintsData);
+      if (teamRes.status === 'fulfilled') {
+        setTeam(teamRes.value);
+      } else {
+        setTeam([]);
+      }
+      if (tasksRes.status === 'fulfilled') {
+        setTasks(tasksRes.value);
+      }
+      if (sprintsRes.status === 'fulfilled') {
+        setSprints(sprintsRes.value);
+      }
+      // Banner: a connectivity failure wins (board is actually broken);
+      // a pure permission failure keeps the role banner.
+      const failures = [teamRes, tasksRes, sprintsRes].filter(
+        (r): r is PromiseRejectedResult => r.status === 'rejected'
+      );
+      if (failures.length > 0) {
+        const msgs = failures.map(f => (f.reason instanceof Error ? f.reason.message : ''));
+        const permissionOnly = msgs.every(
+          msg => msg.includes('Missing permissions') || msg.includes('Forbidden')
+        );
+        setApiError(
+          permissionOnly
+            ? 'Your role cannot access some data. Contact an admin.'
+            : 'Unable to reach the Python SQLite backend. Start uvicorn on port 8000 and retry.'
+        );
+      }
       // Fail-soft: an older backend without the scale endpoint (or a
       // transient failure) keeps the default picker options.
       try {

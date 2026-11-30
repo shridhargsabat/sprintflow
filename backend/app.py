@@ -6,6 +6,7 @@ from typing import AsyncIterator
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
 import db
 from routers import auth as auth_router
@@ -32,6 +33,12 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# HG-02: trust X-Forwarded-For so the login throttle keys on the real
+# client IP instead of the nginx container IP. Safe: the backend is only
+# reachable through nginx on the isolated compose network (no published
+# backend port), and gunicorn runs with --forwarded-allow-ips='*'.
+app.add_middleware(ProxyHeadersMiddleware, trusted_hosts="*")
 
 app.include_router(auth_router.router)
 app.include_router(tasks.router)
