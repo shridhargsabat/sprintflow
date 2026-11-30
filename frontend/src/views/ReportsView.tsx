@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import Dropdown from '../components/Dropdown';
 import { SprintReportBody } from '../components/SprintReportBody';
+import { VelocityTrendChart } from '../components/VelocityTrendChart';
 import { ErrorBanner } from '../components/ErrorBanner';
 import { EmptyState } from '../components/EmptyState';
 import { LoadingState } from '../components/LoadingState';
@@ -97,6 +98,8 @@ export default function ReportsView({ sprints, defaultSprintId, onOpenDetails }:
           </div>
         )}
       </div>
+
+      <VelocityTrendChart />
 
       {sprints.length === 0 ? (
         <div className={`lg-enter lg-delay-2 rounded-[32px] overflow-hidden p-6 ${GLASS_PANEL}`}>
