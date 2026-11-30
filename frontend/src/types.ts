@@ -122,12 +122,14 @@ export interface SprintConfig {
   lengthDays: number;
   endDate: string;
   status: SprintStatus;
+  goal: string | null;
 }
 
 export interface SprintPatch {
   name?: string;
   startDate?: string;
   lengthDays?: number;
+  goal?: string | null;
 }
 
 export type TaskActivityAction = 'created' | 'updated' | 'rollover' | 'deleted' | 'link' | 'commented';
@@ -186,9 +188,21 @@ export interface SprintReportSection<T> {
   tasks: T[];
 }
 
+/** Per-assignee sprint load: assigned story points + team capacity (members only; null when unset). */
+export interface SprintLoadEntry {
+  type: AssigneeType;
+  id: string | number;
+  name: string;
+  assigned_points: number;
+  capacity: number | null;
+}
+
 export interface SprintReport {
   sprint: SprintConfig;
   totals: { tasks: number; points: number };
+  committed_points: number;
+  completed_points: number;
+  load: SprintLoadEntry[];
   completed: SprintReportSection<SprintReportTask>;
   movedOut: SprintReportSection<SprintReportMovedTask>;
   movedIn: SprintReportSection<SprintReportMovedTask>;

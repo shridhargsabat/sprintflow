@@ -152,6 +152,10 @@ class SprintUpdate(BaseModel):
         default=None, ge=1, le=60, description="Sprint length in working days (Mon-Fri)"
     )
     name: Optional[str] = Field(default=None, min_length=1, max_length=60)
+    # Sprint goal (P0): max 280 chars. Omitted = keep, explicit null or
+    # blank/whitespace = clear to NULL (the router detects omission via
+    # model_fields_set; db.update_sprint normalizes blank -> NULL).
+    goal: Optional[str] = Field(default=None, max_length=280)
 
     @field_validator("startDate")
     @classmethod

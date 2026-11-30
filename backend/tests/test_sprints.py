@@ -12,7 +12,7 @@ import pytest
 
 import db as db_lib
 
-SPRINT_KEYS = {"id", "name", "startDate", "lengthDays", "endDate", "status"}
+SPRINT_KEYS = {"id", "name", "startDate", "lengthDays", "endDate", "status", "goal"}
 MISSING_ID = "Sprint 999"
 
 SEED_SPRINTS = [
@@ -88,6 +88,7 @@ def test_list_returns_seeded_sprints_with_shape_order_and_enddate(client):
         "lengthDays": 14,
         "endDate": "2026-12-10",
         "status": exp["Sprint 14"],
+        "goal": None,
     }
     assert second == {
         "id": "Sprint 15",
@@ -96,6 +97,7 @@ def test_list_returns_seeded_sprints_with_shape_order_and_enddate(client):
         "lengthDays": 14,
         "endDate": "2026-12-24",
         "status": exp["Sprint 15"],
+        "goal": None,
     }
 
 
@@ -114,6 +116,7 @@ def test_put_start_and_length_update_recomputes_enddate(client):
         "lengthDays": 7,
         "endDate": "2026-12-08",
         "status": exp["Sprint 14"],
+        "goal": None,
     }
     # Persisted: visible on subsequent GET.
     assert _all_sprints(client)[0] == updated
@@ -172,6 +175,7 @@ def test_post_create_returns_201_planned_with_slug_id(client):
         "lengthDays": 14,
         "endDate": "2027-01-07",
         "status": "planned",
+        "goal": None,
     }
     assert NEW_SPRINT_ID in _by_id(_all_sprints(client))
 
