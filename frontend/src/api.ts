@@ -1,4 +1,4 @@
-import type { BoardImport, FlowStats, SprintConfig, SprintPatch, SprintReport, SprintStatus, Task, TaskActivityEntry, TaskComment, TaskLink, TaskLinkKind, TaskPayload, TaskStatus, TeamMember } from './types';
+import type { BoardImport, FlowStats, SprintConfig, SprintPatch, SprintReport, SprintStatus, Task, TaskActivityEntry, TaskComment, TaskLink, TaskLinkKind, TaskPayload, TaskPriority, TaskStatus, TeamMember } from './types';
 
 export type { SprintStatus };
 
@@ -62,6 +62,27 @@ export interface CreateTagPayload {
 export interface UpdateTagPayload {
   name?: string;
   color?: string;
+}
+
+export interface TaskTemplate {
+  id: number;
+  name: string;
+  title_prefix: string;
+  description: string;
+  points: number;
+  priority: TaskPriority;
+  tags: string[];
+  checklist: string[];
+}
+
+export interface TemplatePayload {
+  name: string;
+  title_prefix?: string;
+  description?: string;
+  points?: number;
+  priority?: TaskPriority;
+  tags?: string[];
+  checklist?: string[];
 }
 
 export interface CreateUserPayload {
@@ -331,6 +352,16 @@ export const api = {
     request<Tag>(`/tags/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(payload) }),
   deleteTag: (id: string): Promise<{ deleted: string }> =>
     request<{ deleted: string }>(`/tags/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+
+  listTemplates: (): Promise<TaskTemplate[]> => request<TaskTemplate[]>('/templates'),
+  createTemplate: (payload: TemplatePayload): Promise<TaskTemplate> =>
+    request<TaskTemplate>('/templates', { method: 'POST', body: JSON.stringify(payload) }),
+  updateTemplate: (id: number, payload: TemplatePayload): Promise<TaskTemplate> =>
+    request<TaskTemplate>(`/templates/${id}`, { method: 'PUT', body: JSON.stringify(payload) }),
+  deleteTemplate: (id: number): Promise<{ deleted: number }> =>
+    request<{ deleted: number }>(`/templates/${id}`, { method: 'DELETE' }),
+  applyTemplate: (id: number, sprint: string): Promise<Task> =>
+    request<Task>(`/templates/${id}/apply`, { method: 'POST', body: JSON.stringify({ sprint }) }),
 
   getPointsScale: (): Promise<{ scale: number[] }> =>
     request<{ scale: number[] }>('/settings/points-scale'),
