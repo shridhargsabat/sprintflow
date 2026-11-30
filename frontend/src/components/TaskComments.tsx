@@ -1,0 +1,122 @@
+import { useCallback, useEffect, useState } from 'react';
+import { MessageSquare } from 'lucide-react';
+import { api } from '../api';
+import { GLASS_PILL } from '../constants';
+import { formatRelativeTime } from '../utils/format';
+import type { TaskComment } from '../types';
+
+interface TaskCommentsProps {
+  taskId: string;
+  canPost: boolean;
+}
+
+export function TaskComments({ taskId, canPost }: TaskCommentsProps) {
+  const [comments, setComments] = useState<TaskComment[] | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [draft, setDraft] = useState<string>('');
+  const [postError, setPostError] = useState<string | null>(null);
+  const [posting, setPosting] = useState<boolean>(false);
+
+  const load = useCallback(async (cancelled: { current: boolean }): Promise<void> => {
+    try {
+      const data = await api.getTaskComments(taskId);
+      if (!cancelled.current) {
+        setComments(Array.isArray(data) ? data : []);
+        setLoadError(null);
+      }
+    } catch (e) {
+      if (!cancelled.current) setLoadError(e instanceof Error ? e.message : 'Comments unavailable right now');
+    }
+  }, [taskId]);
+
+  useEffect(() => {
+    const cancelled = { current: false };
+    setComments(null);
+    setLoadError(null);
+    setDraft('');
+    setPostError(null);
+    void load(cancelled);
+    return () => { cancelled.current = true; };
+  }, [load, taskId]);
+
+  const handlePost = async (): Promise<void> => {
+    if (posting) return;
+    const body = draft.trim();
+    if (!body) {
+      setPostError('Write something first — blank comments are not allowed.');
+      return;
+    }
+    setPosting(true);
+    setPostError(null);
+    try {
+      await api.postTaskComment(taskId, body);
+      setDraft('');
+      await load({ current: false });
+    } catch (e) {
+      setPostError(e instanceof Error ? e.message : 'Failed to post comment');
+    } finally {
+      setPosting(false);
+    }
+  };
+
+  return (
+    <div data-testid="task-comments">
+      <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1.5 flex items-center gap-1.5">
+        <MessageSquare className="w-3.5 h-3.5" />
+        Comments{comments !== null && comments.length > 0 ? ` (${comments.length})` : ''}
+      </p>
+      {loadError ? (
+        <p className="text-sm italic text-slate-400 dark:text-slate-500">{loadError}</p>
+      ) : comments === null ? (
+        <p className="text-sm italic text-slate-400 dark:text-slate-500">Loading comments…</p>
+      ) : comments.length === 0 ? (
+        <p className="text-sm italic text-slate-400 dark:text-slate-500">No comments yet</p>
+      ) : (
+        <ul className="space-y-2.5">
+          {comments.map(comment => (
+            <li key={comment.id} data-testid={`comment-${comment.id}`} className="min-w-0">
+              <div className="flex items-baseline justify-between gap-3">
+                <span className="text-sm font-semibold truncate">{comment.author}</span>
+                <span
+                  className="shrink-0 text-xs text-slate-400 dark:text-slate-500"
+                  title={comment.createdAt}
+                >
+                  {formatRelativeTime(comment.createdAt)}
+                </span>
+              </div>
+              <p className="text-sm text-slate-700 dark:text-slate-200 whitespace-pre-wrap break-words">{comment.body}</p>
+            </li>
+          ))}
+        </ul>
+      )}
+      {canPost && (
+        <div className="mt-3 space-y-2">
+          <textarea
+            value={draft}
+            onChange={e => setDraft(e.target.value)}
+            placeholder="Write a comment…"
+            rows={3}
+            maxLength={2000}
+            data-testid="comment-input"
+            aria-label="Write a comment"
+            className="w-full rounded-2xl px-3 py-2 text-sm bg-slate-900/[0.05] dark:bg-black/25 backdrop-blur-xl border border-white/60 dark:border-white/[0.14] outline-none transition focus:border-blue-400/60 focus-visible:ring-2 focus-visible:ring-blue-500/50 field-text placeholder:text-slate-400 dark:placeholder:text-slate-500 resize-y"
+          />
+          {postError && (
+            <p role="alert" data-testid="comment-error" className="text-sm text-rose-600 dark:text-rose-400">{postError}</p>
+          )}
+          <button
+            type="button"
+            onClick={() => { void handlePost(); }}
+            disabled={posting}
+            data-testid="comment-post"
+            className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-semibold min-h-[44px] md:min-h-0 disabled:opacity-50 ${GLASS_PILL}`}
+          >
+            {posting ? 'Posting…' : 'Post'}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default TaskComments;
