@@ -14,6 +14,13 @@ export interface DropdownOption {
 interface DropdownBaseProps {
   id?: string;
   label?: string;
+  /**
+   * Id of an external visible label (e.g. a `<label>` in the parent form).
+   * When set, the trigger is named via aria-labelledby instead of the
+   * placeholder fallback. Pair with `id` + the label's `htmlFor` so
+   * clicking the label also opens the menu.
+   */
+  labelledBy?: string;
   options: DropdownOption[];
   placeholder?: string;
   className?: string;
@@ -52,6 +59,7 @@ export default function Dropdown(props: DropdownProps): React.JSX.Element {
   const {
     id,
     label,
+    labelledBy,
     options,
     placeholder = 'Select…',
     className,
@@ -358,7 +366,7 @@ export default function Dropdown(props: DropdownProps): React.JSX.Element {
           aria-selected={isSelected}
           onClick={() => selectAt(i)}
           onMouseEnter={() => setActiveIndex(i)}
-          className={`flex min-h-[44px] md:min-h-0 cursor-pointer items-center justify-between gap-2 rounded-xl px-3 py-2 text-sm outline-none transition-colors duration-100 ${
+          className={`flex pointer-coarse:min-h-[44px] cursor-pointer items-center justify-between gap-2 rounded-xl px-3 py-2 text-sm outline-none transition-colors duration-100 ${
             isActive
               ? 'bg-blue-500/15 text-slate-900 dark:bg-white/15 dark:text-white'
               : 'text-slate-700 dark:text-slate-200'
@@ -411,8 +419,8 @@ export default function Dropdown(props: DropdownProps): React.JSX.Element {
         aria-expanded={open}
         aria-controls={listboxId}
         aria-activedescendant={open && !searchable ? activeDescendant : undefined}
-        aria-labelledby={label ? labelId : undefined}
-        aria-label={label ? undefined : placeholder}
+        aria-labelledby={labelledBy ?? (label ? labelId : undefined)}
+        aria-label={labelledBy || label ? undefined : placeholder}
         title={multi && multiCount > 0 ? multiTitles : undefined}
         onClick={() => (open ? close(false) : openMenu())}
         onKeyDown={onTriggerKeyDown}
@@ -466,8 +474,8 @@ export default function Dropdown(props: DropdownProps): React.JSX.Element {
             <ul
               id={listboxId}
               role="listbox"
-              aria-labelledby={label ? labelId : undefined}
-              aria-label={label ? undefined : placeholder}
+              aria-labelledby={labelledBy ?? (label ? labelId : undefined)}
+              aria-label={labelledBy || label ? undefined : placeholder}
               tabIndex={-1}
               onKeyDown={onListKeyDown}
               style={menuPos.listMaxH != null ? { maxHeight: menuPos.listMaxH } : undefined}
@@ -490,7 +498,7 @@ export default function Dropdown(props: DropdownProps): React.JSX.Element {
               <button
                 type="button"
                 onClick={() => close(true)}
-                className="mt-1 flex min-h-[44px] md:min-h-0 w-full items-center justify-center gap-2 rounded-xl bg-slate-900/[0.06] dark:bg-white/10 px-3 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 outline-none transition-colors hover:bg-slate-900/10 dark:hover:bg-white/15 focus-visible:ring-2 focus-visible:ring-blue-500/60"
+                className="mt-1 flex pointer-coarse:min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-slate-900/[0.06] dark:bg-white/10 px-3 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 outline-none transition-colors hover:bg-slate-900/10 dark:hover:bg-white/15 focus-visible:ring-2 focus-visible:ring-blue-500/60"
               >
                 <Check className="h-3.5 w-3.5 shrink-0" />
                 Done
@@ -501,8 +509,8 @@ export default function Dropdown(props: DropdownProps): React.JSX.Element {
           <ul
             id={listboxId}
             role="listbox"
-            aria-labelledby={label ? labelId : undefined}
-            aria-label={label ? undefined : placeholder}
+            aria-labelledby={labelledBy ?? (label ? labelId : undefined)}
+            aria-label={labelledBy || label ? undefined : placeholder}
             tabIndex={-1}
             onKeyDown={onListKeyDown}
             ref={(el) => {

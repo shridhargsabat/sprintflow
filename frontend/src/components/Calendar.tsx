@@ -7,6 +7,12 @@ import { formatShortDate } from '../utils/format';
 
 export interface CalendarProps {
   id?: string;
+  /**
+   * Id of an external visible label. When set, the trigger is named via
+   * aria-labelledby instead of the date/placeholder fallback. Pair with
+   * `id` + the label's `htmlFor` so clicking the label opens the picker.
+   */
+  labelledBy?: string;
   value: string;
   onChange: (isoDate: string) => void;
   placeholder?: string;
@@ -59,6 +65,7 @@ function formatLong(iso: string): string {
 
 export default function Calendar({
   id,
+  labelledBy,
   value,
   onChange,
   placeholder = 'Select date',
@@ -250,7 +257,8 @@ export default function Calendar({
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-controls={gridId}
-        aria-label={value ? `Date: ${display}` : placeholder}
+        aria-labelledby={labelledBy}
+        aria-label={labelledBy ? undefined : (value ? `Date: ${display}` : placeholder)}
         onClick={() => (open ? close(false) : openMenu())}
         onKeyDown={onTriggerKeyDown}
         className={className ?? DEFAULT_TRIGGER_CLASS}

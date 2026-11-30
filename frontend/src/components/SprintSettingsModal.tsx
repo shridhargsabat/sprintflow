@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { KeyboardEvent } from 'react';
 import { Plus } from 'lucide-react';
 import Calendar from './Calendar';
 import Dropdown from './Dropdown';
@@ -34,7 +35,45 @@ const LENGTH_PRESETS: Array<{ label: string; days: number }> = [
 ];
 
 const CALENDAR_FIELD = 'inline-flex w-full items-center justify-between gap-2 rounded-2xl px-3 py-2 text-xs bg-slate-900/[0.05] dark:bg-black/25 backdrop-blur-xl border border-white/60 dark:border-white/[0.14] shadow-[inset_0_2px_8px_rgba(15,23,42,0.10),inset_0_-1px_0_rgba(255,255,255,0.55)] dark:shadow-[inset_0_2px_8px_rgba(0,0,0,0.4)] outline-none transition focus:border-blue-400/60 focus-visible:ring-2 focus-visible:ring-blue-500/50 field-text';
-const TEXT_FIELD = 'w-full px-3 py-2 rounded-2xl text-base md:text-xs min-h-[44px] md:min-h-0 bg-slate-900/[0.05] dark:bg-black/25 backdrop-blur-xl border border-white/60 dark:border-white/[0.14] shadow-[inset_0_2px_8px_rgba(15,23,42,0.10),inset_0_-1px_0_rgba(255,255,255,0.55)] dark:shadow-[inset_0_2px_8px_rgba(0,0,0,0.4)] outline-none transition focus:border-blue-400/60 focus-visible:ring-2 focus-visible:ring-blue-500/50 field-text placeholder-slate-500 dark:placeholder-slate-400';
+const TEXT_FIELD = 'w-full px-3 py-2 rounded-2xl text-base md:text-xs pointer-coarse:min-h-[44px] bg-slate-900/[0.05] dark:bg-black/25 backdrop-blur-xl border border-white/60 dark:border-white/[0.14] shadow-[inset_0_2px_8px_rgba(15,23,42,0.10),inset_0_-1px_0_rgba(255,255,255,0.55)] dark:shadow-[inset_0_2px_8px_rgba(0,0,0,0.4)] outline-none transition focus:border-blue-400/60 focus-visible:ring-2 focus-visible:ring-blue-500/50 field-text placeholder-slate-500 dark:placeholder-slate-400';
+
+/** Sprint-length presets as a real radio group (selected state + arrow keys). */
+function LengthPresets({ value, onChange, groupLabelId }: { value: number; onChange: (days: number) => void; groupLabelId: string }) {
+  const refs = useRef<Array<HTMLButtonElement | null>>([]);
+  const onKeyDown = (e: KeyboardEvent, idx: number): void => {
+    let next: number | null = null;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') next = (idx + 1) % LENGTH_PRESETS.length;
+    else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') next = (idx - 1 + LENGTH_PRESETS.length) % LENGTH_PRESETS.length;
+    else if (e.key === 'Home') next = 0;
+    else if (e.key === 'End') next = LENGTH_PRESETS.length - 1;
+    if (next === null) return;
+    e.preventDefault();
+    onChange(LENGTH_PRESETS[next].days);
+    refs.current[next]?.focus();
+  };
+  return (
+    <div className="flex flex-wrap items-center gap-1.5" role="radiogroup" aria-labelledby={groupLabelId}>
+      {LENGTH_PRESETS.map((p, i) => (
+        <button
+          key={p.days}
+          type="button"
+          role="radio"
+          aria-checked={value === p.days}
+          ref={(el) => { refs.current[i] = el; }}
+          onClick={() => onChange(p.days)}
+          onKeyDown={(e) => onKeyDown(e, i)}
+          className={`px-3 py-1.5 rounded-full text-[11px] font-semibold transition-all ${
+            value === p.days
+              ? 'bg-gradient-to-b from-[#0a84ff] to-[#0066dc] text-white shadow-sm'
+              : 'text-slate-600 dark:text-slate-300 hover:bg-blue-500/10'
+          }`}
+        >
+          {p.label}
+        </button>
+      ))}
+    </div>
+  );
+}
 
 function statusOf(sprint: SprintConfig): SprintStatus {
   return sprint.status ?? 'planned';
@@ -64,6 +103,9 @@ function SprintRow({
   const [lengthDays, setLengthDays] = useState<number>(sprint.lengthDays);
   const [goal, setGoal] = useState<string>(sprint.goal ?? '');
   const status = statusOf(sprint);
+  // Sprint ids can contain spaces ("Sprint 14") — sanitize for id/aria use
+  // (aria-labelledby tokenizes on whitespace, so raw ids would unlink).
+  const idSfx = sprint.id.replace(/[^A-Za-z0-9_-]/g, '-');
 
   const dirty = name.trim() !== sprint.name || startDate !== sprint.startDate || lengthDays !== sprint.lengthDays || goal.trim() !== (sprint.goal ?? '');
 
@@ -81,46 +123,35 @@ function SprintRow({
       {status !== 'closed' && (
         <>
           <div>
-            <label className="block text-xs font-semibold mb-1">Sprint Name</label>
+            <label htmlFor={`sprint-name-${idSfx}`} className="block text-xs font-semibold mb-1">Sprint Name</label>
             <input
+              id={`sprint-name-${idSfx}`}
               type="text"
               value={name}
               maxLength={60}
               onChange={e => setName(e.target.value)}
               placeholder="Sprint name"
-              className="w-full rounded-2xl px-3 py-2 text-base md:text-xs min-h-[44px] md:min-h-0 bg-slate-900/[0.05] dark:bg-black/25 backdrop-blur-xl border border-white/60 dark:border-white/[0.14] shadow-[inset_0_2px_8px_rgba(15,23,42,0.10),inset_0_-1px_0_rgba(255,255,255,0.55)] dark:shadow-[inset_0_2px_8px_rgba(0,0,0,0.4)] outline-none transition focus:border-blue-400/60 focus-visible:ring-2 focus-visible:ring-blue-500/50 field-text"
+              className="w-full rounded-2xl px-3 py-2 text-base md:text-xs pointer-coarse:min-h-[44px] bg-slate-900/[0.05] dark:bg-black/25 backdrop-blur-xl border border-white/60 dark:border-white/[0.14] shadow-[inset_0_2px_8px_rgba(15,23,42,0.10),inset_0_-1px_0_rgba(255,255,255,0.55)] dark:shadow-[inset_0_2px_8px_rgba(0,0,0,0.4)] outline-none transition focus:border-blue-400/60 focus-visible:ring-2 focus-visible:ring-blue-500/50 field-text"
             />
           </div>
           <div>
-            <label className="block text-xs font-semibold mb-1">Start Date</label>
+            <label id={`sprint-start-label-${idSfx}`} htmlFor={`sprint-start-${idSfx}`} className="block text-xs font-semibold mb-1">Start Date</label>
             <Calendar
+              id={`sprint-start-${idSfx}`}
+              labelledBy={`sprint-start-label-${idSfx}`}
               value={startDate}
               onChange={setStartDate}
               className={CALENDAR_FIELD}
             />
           </div>
           <div>
-            <label className="block text-xs font-semibold mb-1">Sprint Length (working days, Mon–Fri)</label>
-            <div className="flex flex-wrap items-center gap-1.5">
-              {LENGTH_PRESETS.map(p => (
-                <button
-                  key={p.days}
-                  type="button"
-                  onClick={() => setLengthDays(p.days)}
-                  className={`px-3 py-1.5 rounded-full text-[11px] font-semibold transition-all ${
-                    lengthDays === p.days
-                      ? 'bg-gradient-to-b from-[#0a84ff] to-[#0066dc] text-white shadow-sm'
-                      : 'text-slate-600 dark:text-slate-300 hover:bg-blue-500/10'
-                  }`}
-                >
-                  {p.label}
-                </button>
-              ))}
-            </div>
+            <label id={`sprint-length-label-${idSfx}`} className="block text-xs font-semibold mb-1">Sprint Length (working days, Mon–Fri)</label>
+            <LengthPresets value={lengthDays} onChange={setLengthDays} groupLabelId={`sprint-length-label-${idSfx}`} />
           </div>
           <div>
-            <label className="block text-xs font-semibold mb-1">Sprint Goal</label>
+            <label htmlFor={`sprint-goal-${idSfx}`} className="block text-xs font-semibold mb-1">Sprint Goal</label>
             <textarea
+              id={`sprint-goal-${idSfx}`}
               value={goal}
               maxLength={280}
               rows={2}
@@ -157,7 +188,7 @@ function SprintRow({
                 disabled={!hasRolloverTarget}
                 onClick={() => onRequestRollover(sprint)}
                 title={`${unfinishedCount} unfinished ${unfinishedCount === 1 ? 'task' : 'tasks'}`}
-                className="px-4 py-2 rounded-full text-xs font-semibold text-blue-700 dark:text-blue-300 hover:bg-blue-500/10 border border-blue-400/25 min-h-[44px] md:min-h-0 disabled:opacity-40 disabled:cursor-not-allowed"
+                className="px-4 py-2 rounded-full text-xs font-semibold text-blue-700 dark:text-blue-300 hover:bg-blue-500/10 border border-blue-400/25 pointer-coarse:min-h-[44px] disabled:opacity-40 disabled:cursor-not-allowed"
               >
                 Move unfinished to…
               </button>
@@ -226,8 +257,9 @@ function CreateSprintForm({ sprints, onCreate }: { sprints: SprintConfig[]; onCr
       {open && (
         <div className="mt-3 space-y-3">
           <div>
-            <label className="block text-xs font-semibold mb-1">Name</label>
+            <label htmlFor="create-sprint-name" className="block text-xs font-semibold mb-1">Name</label>
             <input
+              id="create-sprint-name"
               type="text"
               value={name}
               onChange={e => { setName(e.target.value); setEdited(true); }}
@@ -236,27 +268,12 @@ function CreateSprintForm({ sprints, onCreate }: { sprints: SprintConfig[]; onCr
             />
           </div>
           <div>
-            <label className="block text-xs font-semibold mb-1">Start Date</label>
-            <Calendar value={startDate} onChange={setStartDate} className={CALENDAR_FIELD} />
+            <label id="create-sprint-start-label" htmlFor="create-sprint-start" className="block text-xs font-semibold mb-1">Start Date</label>
+            <Calendar id="create-sprint-start" labelledBy="create-sprint-start-label" value={startDate} onChange={setStartDate} className={CALENDAR_FIELD} />
           </div>
           <div>
-            <label className="block text-xs font-semibold mb-1">Sprint Length</label>
-            <div className="flex flex-wrap items-center gap-1.5">
-              {LENGTH_PRESETS.map(p => (
-                <button
-                  key={p.days}
-                  type="button"
-                  onClick={() => setLengthDays(p.days)}
-                  className={`px-3 py-1.5 rounded-full text-[11px] font-semibold transition-all ${
-                    lengthDays === p.days
-                      ? 'bg-gradient-to-b from-[#0a84ff] to-[#0066dc] text-white shadow-sm'
-                      : 'text-slate-600 dark:text-slate-300 hover:bg-blue-500/10'
-                  }`}
-                >
-                  {p.label}
-                </button>
-              ))}
-            </div>
+            <label id="create-sprint-length-label" className="block text-xs font-semibold mb-1">Sprint Length</label>
+            <LengthPresets value={lengthDays} onChange={setLengthDays} groupLabelId="create-sprint-length-label" />
           </div>
           <div className="flex items-center justify-end">
             <button
@@ -387,12 +404,14 @@ export function SprintSettingsModal({ sprints, tasks, onClose, onSave, onCreate,
             onCancel={() => setPendingRollover(null)}
           >
             <div>
-              <label className="block text-xs font-semibold mb-1">Target sprint</label>
+              <label id="rollover-target-label" htmlFor="rollover-target" className="block text-xs font-semibold mb-1">Target sprint</label>
               <Dropdown
+                id="rollover-target"
+                labelledBy="rollover-target-label"
                 value={rolloverTarget}
                 onChange={setRolloverTarget}
                 options={rolloverTargetOptions}
-                className="inline-flex w-full min-h-[44px] md:min-h-0 items-center justify-between gap-2 rounded-2xl px-3 py-2 text-base md:text-xs bg-slate-900/[0.05] dark:bg-black/25 backdrop-blur-xl border border-white/60 dark:border-white/[0.14] outline-none field-text"
+                className="inline-flex w-full pointer-coarse:min-h-[44px] items-center justify-between gap-2 rounded-2xl px-3 py-2 text-base md:text-xs bg-slate-900/[0.05] dark:bg-black/25 backdrop-blur-xl border border-white/60 dark:border-white/[0.14] outline-none field-text"
               />
             </div>
           </ConfirmDialog>
@@ -411,8 +430,10 @@ export function SprintSettingsModal({ sprints, tasks, onClose, onSave, onCreate,
             onCancel={() => setPendingClose(null)}
           >
             <div>
-              <label className="block text-xs font-semibold mb-1">Move open tasks to</label>
+              <label id="close-rollover-label" htmlFor="close-rollover" className="block text-xs font-semibold mb-1">Move open tasks to</label>
               <Dropdown
+                id="close-rollover"
+                labelledBy="close-rollover-label"
                 value={rollover}
                 onChange={setRollover}
                 options={rolloverOptions}

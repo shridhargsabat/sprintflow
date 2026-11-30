@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type React from 'react';
+import type { KeyboardEvent } from 'react';
 import { Pencil, Tags, Trash2 } from 'lucide-react';
 import { GLASS_SUBCARD } from '../constants';
 import { api, ApiError } from '../api';
@@ -10,7 +11,7 @@ import { ErrorBanner } from './ErrorBanner';
 import { usePermissions } from '../auth/usePermissions';
 
 const FIELD =
-  'px-3 py-2 rounded-full text-base md:text-xs min-h-[44px] md:min-h-0 field-text bg-slate-900/[0.05] dark:bg-black/25 backdrop-blur-xl border border-white/60 dark:border-white/[0.14] shadow-[inset_0_2px_8px_rgba(15,23,42,0.10),inset_0_-1px_0_rgba(255,255,255,0.55)] dark:shadow-[inset_0_2px_8px_rgba(0,0,0,0.4)] outline-none transition focus:border-blue-400/60 focus-visible:ring-2 focus-visible:ring-blue-500/50';
+  'px-3 py-2 rounded-full text-base md:text-xs pointer-coarse:min-h-[44px] field-text bg-slate-900/[0.05] dark:bg-black/25 backdrop-blur-xl border border-white/60 dark:border-white/[0.14] shadow-[inset_0_2px_8px_rgba(15,23,42,0.10),inset_0_-1px_0_rgba(255,255,255,0.55)] dark:shadow-[inset_0_2px_8px_rgba(0,0,0,0.4)] outline-none transition focus:border-blue-400/60 focus-visible:ring-2 focus-visible:ring-blue-500/50';
 
 /** Shared tag color palette (hex so dots render via inline style). */
 export const TAG_COLORS = [
@@ -42,16 +43,31 @@ function ColorSwatches({
   // L6: when the stored color is outside the palette (seed/foreign value),
   // show it as an extra "current" swatch instead of silently resetting.
   const swatches = value !== '' && !TAG_COLORS.includes(value) ? [value, ...TAG_COLORS] : TAG_COLORS;
+  const refs = useRef<Array<HTMLButtonElement | null>>([]);
+  const onKeyDown = (e: KeyboardEvent, idx: number): void => {
+    let next: number | null = null;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') next = (idx + 1) % swatches.length;
+    else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') next = (idx - 1 + swatches.length) % swatches.length;
+    else if (e.key === 'Home') next = 0;
+    else if (e.key === 'End') next = swatches.length - 1;
+    if (next === null) return;
+    e.preventDefault();
+    onChange(swatches[next]);
+    refs.current[next]?.focus();
+  };
   return (
     <div className="flex items-center gap-1.5 flex-wrap" role="radiogroup" aria-label={label}>
-      {swatches.map(c => (
+      {swatches.map((c, i) => (
         <button
           key={c}
           type="button"
+          role="radio"
+          aria-checked={value === c}
+          ref={(el) => { refs.current[i] = el; }}
           onClick={() => onChange(c)}
+          onKeyDown={(e) => onKeyDown(e, i)}
           disabled={disabled}
           aria-label={`Color ${c}`}
-          aria-pressed={value === c}
           className={`flex items-center justify-center rounded-full min-w-[44px] min-h-[44px] md:min-w-0 md:min-h-0 transition disabled:opacity-50 ${value === c ? '' : 'opacity-60 hover:opacity-100'}`}
         >
           <span style={{ backgroundColor: c }} className={`block w-5 h-5 rounded-full ${value === c ? 'ring-2 ring-offset-1 ring-blue-500 dark:ring-blue-400' : ''}`} />
@@ -250,14 +266,15 @@ export function TagsModal({ onClose, onChanged }: { onClose: () => void; onChang
                       value={eName}
                       onChange={e => setEName(e.target.value)}
                       placeholder="Tag name"
+                      aria-label={`Tag name for ${t.name}`}
                       disabled={eSaving}
                       className={`w-full font-semibold ${FIELD}`}
                     />
                     <div className="flex items-center gap-2 flex-wrap">
                       <ColorSwatches value={eColor} onChange={setEColor} disabled={eSaving} label="Tag color" />
                       <div className="flex-1" />
-                      <button type="button" onClick={() => setEditingId(null)} disabled={eSaving} className="px-3.5 py-1.5 rounded-full text-xs font-medium min-h-[44px] md:min-h-0 hover:bg-white/60 dark:hover:bg-white/10 disabled:opacity-50">Cancel</button>
-                      <button type="button" onClick={() => handleSaveEdit(t)} disabled={eSaving} className="px-4 py-1.5 rounded-full text-xs font-semibold min-h-[44px] md:min-h-0 bg-gradient-to-b from-[#0a84ff] to-[#0066dc] text-white disabled:opacity-60">
+                      <button type="button" onClick={() => setEditingId(null)} disabled={eSaving} className="px-3.5 py-1.5 rounded-full text-xs font-medium pointer-coarse:min-h-[44px] hover:bg-white/60 dark:hover:bg-white/10 disabled:opacity-50">Cancel</button>
+                      <button type="button" onClick={() => handleSaveEdit(t)} disabled={eSaving} className="px-4 py-1.5 rounded-full text-xs font-semibold pointer-coarse:min-h-[44px] bg-gradient-to-b from-[#0a84ff] to-[#0066dc] text-white disabled:opacity-60">
                         {eSaving ? 'Saving…' : 'Save'}
                       </button>
                     </div>
@@ -293,8 +310,8 @@ export function TagsModal({ onClose, onChanged }: { onClose: () => void; onChang
             <form onSubmit={handleCreate} className="pt-3 border-t border-slate-900/10 dark:border-white/10 space-y-2">
               <fieldset disabled={loadFailed} className="space-y-2 min-w-0">
                 <div className="flex gap-2">
-                  <input type="text" required value={name} onChange={e => setName(e.target.value)} placeholder="New tag name…" className={`flex-1 min-w-0 ${FIELD}`} />
-                  <button type="submit" disabled={saving || loadFailed} className="px-4 py-2 rounded-full text-xs font-semibold shrink-0 min-h-[44px] md:min-h-0 bg-gradient-to-b from-[#0a84ff] to-[#0066dc] text-white disabled:opacity-60">
+                  <input type="text" required value={name} onChange={e => setName(e.target.value)} placeholder="New tag name…" aria-label="New tag name" className={`flex-1 min-w-0 ${FIELD}`} />
+                  <button type="submit" disabled={saving || loadFailed} className="px-4 py-2 rounded-full text-xs font-semibold shrink-0 pointer-coarse:min-h-[44px] bg-gradient-to-b from-[#0a84ff] to-[#0066dc] text-white disabled:opacity-60">
                     {saving ? 'Adding…' : 'Add'}
                   </button>
                 </div>

@@ -6,10 +6,12 @@ const ERROR_BANNER_CLASS =
 /**
  * Shared inline error banner, extracted from the Reports copies. Renders a
  * div by default; pass as="p" where the original was a paragraph.
+ * role="alert" announces it assertively — callers must only mount it for
+ * submit/blur-time errors, never per keystroke.
  */
-export function ErrorBanner({ children, as = 'div' }: { children: ReactNode; as?: 'div' | 'p' }) {
-  if (as === 'p') return <p className={ERROR_BANNER_CLASS}>{children}</p>;
-  return <div className={ERROR_BANNER_CLASS}>{children}</div>;
+export function ErrorBanner({ children, as = 'div', id }: { children: ReactNode; as?: 'div' | 'p'; id?: string }) {
+  if (as === 'p') return <p id={id} role="alert" className={ERROR_BANNER_CLASS}>{children}</p>;
+  return <div id={id} role="alert" className={ERROR_BANNER_CLASS}>{children}</div>;
 }
 
 export default ErrorBanner;
