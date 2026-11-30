@@ -228,7 +228,7 @@ export function UsersModal({ onClose }: { onClose: () => void }): React.JSX.Elem
                 return (
                   <div key={u.id} className={`p-2.5 rounded-2xl space-y-2 ${GLASS_SUBCARD}`}>
                     <div className="flex gap-2">
-                      <input type="text" value={eName} onChange={e => setEName(e.target.value)} placeholder="Full name" className={`flex-1 min-w-0 ${FIELD}`} />
+                      <input type="text" value={eName} onChange={e => setEName(e.target.value)} placeholder="Full name" aria-label={`Full name for ${u.email}`} className={`flex-1 min-w-0 ${FIELD}`} />
                       {!isSelf ? (
                         <div className="w-32 md:w-28 shrink-0">
                           <Dropdown
@@ -245,8 +245,8 @@ export function UsersModal({ onClose }: { onClose: () => void }): React.JSX.Elem
                       )}
                     </div>
                     <div className="flex gap-2">
-                      <input type="email" value={eEmail} onChange={e => setEEmail(e.target.value)} placeholder="Email" className={`flex-1 min-w-0 ${FIELD}`} />
-                      <input type="password" value={ePassword} onChange={e => setEPassword(e.target.value)} placeholder="New pw (blank=keep)" className={`w-36 ${FIELD}`} />
+                      <input type="email" value={eEmail} onChange={e => setEEmail(e.target.value)} placeholder="Email" aria-label={`Email for ${u.email}`} className={`flex-1 min-w-0 ${FIELD}`} />
+                      <input type="password" value={ePassword} onChange={e => setEPassword(e.target.value)} placeholder="New pw (blank=keep)" aria-label={`New password for ${u.email} (blank keeps current)`} className={`w-36 ${FIELD}`} />
                     </div>
                     <div className="flex gap-2 justify-end">
                       <button type="button" onClick={() => setEditingId(null)} className="px-3.5 py-1.5 rounded-full text-xs font-medium min-h-[44px] md:min-h-0 hover:bg-white/60 dark:hover:bg-white/10">Cancel</button>
@@ -274,7 +274,7 @@ export function UsersModal({ onClose }: { onClose: () => void }): React.JSX.Elem
                     return (
                       <span className="mt-0.5 inline-flex items-center gap-1 px-1.5 py-px rounded-full text-[10px] font-medium bg-blue-500/10 text-blue-700 dark:text-blue-200 border border-blue-400/25">
                         {tm.name}
-                        <button type="button" onClick={() => setPendingUnlink(tm)} title={`Unlink ${tm.name}`} className="hover:text-rose-600 min-w-[32px] min-h-[32px] md:min-w-0 md:min-h-0 inline-flex items-center justify-center -my-1">
+                        <button type="button" onClick={() => setPendingUnlink(tm)} title={`Unlink ${tm.name}`} aria-label={`Unlink ${tm.name}`} className="hover:text-rose-600 min-w-[32px] min-h-[32px] md:min-w-0 md:min-h-0 inline-flex items-center justify-center -my-1">
                           <Unlink className="w-3 h-3" />
                         </button>
                       </span>
@@ -284,11 +284,11 @@ export function UsersModal({ onClose }: { onClose: () => void }): React.JSX.Elem
                 <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wide border ${ROLE_PILL[u.role]}`}>
                   {u.role}
                 </span>
-                <button type="button" onClick={() => startEdit(u)} title={`Edit ${u.email}`} className="p-1.5 rounded-full text-slate-500 hover:text-blue-600 min-w-[44px] min-h-[44px] md:min-w-0 md:min-h-0 flex items-center justify-center">
+                <button type="button" onClick={() => startEdit(u)} title={`Edit ${u.email}`} aria-label={`Edit ${u.email}`} className="p-1.5 rounded-full text-slate-500 hover:text-blue-600 min-w-[44px] min-h-[44px] md:min-w-0 md:min-h-0 flex items-center justify-center">
                   <Pencil className="w-3.5 h-3.5" />
                 </button>
                 {!isSelf && (
-                  <button type="button" onClick={() => setPendingDelete(u)} title={`Delete ${u.email}`} className="p-1.5 rounded-full text-slate-500 hover:text-rose-600 min-w-[44px] min-h-[44px] md:min-w-0 md:min-h-0 flex items-center justify-center">
+                  <button type="button" onClick={() => setPendingDelete(u)} title={`Delete ${u.email}`} aria-label={`Delete ${u.email}`} className="p-1.5 rounded-full text-slate-500 hover:text-rose-600 min-w-[44px] min-h-[44px] md:min-w-0 md:min-h-0 flex items-center justify-center">
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
                 )}
@@ -299,7 +299,7 @@ export function UsersModal({ onClose }: { onClose: () => void }): React.JSX.Elem
           <form onSubmit={handleCreate} className="pt-3 border-t border-slate-900/10 dark:border-white/10">
             <fieldset disabled={loadFailed} className="space-y-2 min-w-0">
             <div className="flex gap-2">
-              <input type="text" required value={name} onChange={e => setName(e.target.value)} placeholder="Full name" className={`flex-1 min-w-0 ${FIELD}`} />
+              <input type="text" required value={name} onChange={e => setName(e.target.value)} placeholder="Full name" aria-label="Full name" className={`flex-1 min-w-0 ${FIELD}`} />
               <div className="w-32 md:w-28 shrink-0">
                 <Dropdown
                   value={role}
@@ -310,8 +310,8 @@ export function UsersModal({ onClose }: { onClose: () => void }): React.JSX.Elem
               </div>
             </div>
             <div className="flex gap-2">
-              <input type="email" required value={email} onChange={e => setEmail(e.target.value)} placeholder="Email" className={`flex-1 min-w-0 ${FIELD}`} />
-              <input type="password" required minLength={8} value={password} onChange={e => setPassword(e.target.value)} placeholder="Password (8+)" className={`w-32 ${FIELD}`} />
+              <input type="email" required value={email} onChange={e => setEmail(e.target.value)} placeholder="Email" aria-label="Email" className={`flex-1 min-w-0 ${FIELD}`} />
+              <input type="password" required minLength={8} value={password} onChange={e => setPassword(e.target.value)} placeholder="Password (8+)" aria-label="Password (8+)" className={`w-32 ${FIELD}`} />
             </div>
             <Dropdown
               value={memberId}

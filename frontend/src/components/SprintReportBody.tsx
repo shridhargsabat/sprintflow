@@ -69,7 +69,7 @@ function Section({
         </span>
       </div>
       {count === 0 ? (
-        <p className="text-xs text-slate-400 py-2 text-center">{empty}</p>
+        <p className="text-xs text-slate-500 dark:text-slate-400 py-2 text-center">{empty}</p>
       ) : (
         <ul className="space-y-1.5">{children}</ul>
       )}

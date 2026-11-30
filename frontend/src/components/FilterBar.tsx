@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import type { KeyboardEvent } from 'react';
 import { Search } from 'lucide-react';
 import Dropdown from './Dropdown';
 import { GlassTooltip } from './GlassTooltip';
@@ -62,6 +63,19 @@ export default function FilterBar({
   // Tab, and outside-click closes without stale state).
   const whoWrapRef = useRef<HTMLDivElement>(null);
   const [whoOpen, setWhoOpen] = useState(false);
+  const priorities: PriorityFilter[] = ['all', 'critical', 'high', 'medium', 'low'];
+  const prioRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const onPrioKeyDown = (e: KeyboardEvent, idx: number): void => {
+    let next: number | null = null;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') next = (idx + 1) % priorities.length;
+    else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') next = (idx - 1 + priorities.length) % priorities.length;
+    else if (e.key === 'Home') next = 0;
+    else if (e.key === 'End') next = priorities.length - 1;
+    if (next === null) return;
+    e.preventDefault();
+    onPriorityFilterChange(priorities[next]);
+    prioRefs.current[next]?.focus();
+  };
   const [directory, setDirectory] = useState<UserDirectoryEntry[]>([]);
   const [masterTags, setMasterTags] = useState<Tag[]>([]);
   useEffect(() => {
@@ -104,10 +118,14 @@ export default function FilterBar({
             <Search className="w-3.5 h-3.5 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none z-10" />
             <GlassTooltip label="Search tasks, IDs, tags" position="bottom" className="block w-full">
               <input
-                type="text"
+                type="search"
                 value={searchQuery}
                 onChange={e => onSearchQueryChange(e.target.value)}
                 placeholder="Search tasks, IDs, tags..."
+                aria-label="Search tasks, IDs, tags"
+                autoCorrect="off"
+                autoCapitalize="none"
+                spellCheck={false}
                 className={`w-full pl-9 pr-3.5 py-1.5 rounded-full text-xs field-text placeholder-slate-500 dark:placeholder-slate-400 ${GLASS_PILL}`}
               />
             </GlassTooltip>
@@ -115,8 +133,8 @@ export default function FilterBar({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-1 bg-slate-900/[0.05] dark:bg-white/[0.06] p-1 rounded-full border border-white/55 dark:border-white/10">
-            {(['all', 'critical', 'high', 'medium', 'low'] as PriorityFilter[]).map(p => (
+          <div className="flex items-center gap-1 bg-slate-900/[0.05] dark:bg-white/[0.06] p-1 rounded-full border border-white/55 dark:border-white/10" role="radiogroup" aria-label="Filter by priority">
+            {priorities.map((p, i) => (
               <GlassTooltip
                 key={p}
                 label={p === 'all' ? 'Show all priorities' : `Show ${p} priority only`}
@@ -124,7 +142,11 @@ export default function FilterBar({
               >
                 <button
                   type="button"
+                  role="radio"
+                  aria-checked={priorityFilter === p}
+                  ref={(el) => { prioRefs.current[i] = el; }}
                   onClick={() => onPriorityFilterChange(p)}
+                  onKeyDown={(e) => onPrioKeyDown(e, i)}
                   className={`px-3 py-1 rounded-full text-[11px] capitalize transition-all ${
                     priorityFilter === p
                       ? 'font-semibold bg-white/90 dark:bg-white/20 text-blue-600 dark:text-white shadow-sm'

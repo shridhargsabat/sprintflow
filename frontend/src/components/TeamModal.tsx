@@ -1,5 +1,6 @@
 import type React from 'react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { KeyboardEvent } from 'react';
 import { Pencil, Search, Trash2 } from 'lucide-react';
 import { GLASS_PILL, GLASS_SUBCARD } from '../constants';
 import { getInitials } from '../utils/format';
@@ -67,6 +68,44 @@ function draftFrom(member: TeamMember): EditDraft {
     color: member.color && member.color.trim() !== '' ? member.color : MEMBER_COLORS[0],
     userId: member.userId != null ? String(member.userId) : ''
   };
+}
+
+/** Avatar color swatches as a real radio group (selected state + arrow keys). */
+function AvatarSwatches({ value, onChange, disabled }: { value: string; onChange: (color: string) => void; disabled?: boolean }): React.JSX.Element {
+  // L6: foreign stored color gets an extra "current" swatch.
+  const colors = MEMBER_COLORS.includes(value) ? MEMBER_COLORS : [value, ...MEMBER_COLORS];
+  const refs = useRef<Array<HTMLButtonElement | null>>([]);
+  const onKeyDown = (e: KeyboardEvent, idx: number): void => {
+    let next: number | null = null;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') next = (idx + 1) % colors.length;
+    else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') next = (idx - 1 + colors.length) % colors.length;
+    else if (e.key === 'Home') next = 0;
+    else if (e.key === 'End') next = colors.length - 1;
+    if (next === null) return;
+    e.preventDefault();
+    onChange(colors[next]);
+    refs.current[next]?.focus();
+  };
+  return (
+    <div className="flex items-center gap-1.5 flex-wrap" role="radiogroup" aria-label="Avatar color">
+      {colors.map((c, i) => (
+        <button
+          key={c}
+          type="button"
+          role="radio"
+          aria-checked={value === c}
+          ref={(el) => { refs.current[i] = el; }}
+          onClick={() => onChange(c)}
+          onKeyDown={(e) => onKeyDown(e, i)}
+          disabled={disabled}
+          aria-label={`Color ${c}`}
+          className={`flex items-center justify-center rounded-full min-w-[44px] min-h-[44px] md:min-w-0 md:min-h-0 transition disabled:opacity-50 ${value === c ? '' : 'opacity-60 hover:opacity-100'}`}
+        >
+          <span className={`block w-5 h-5 rounded-full ${c} ${value === c ? 'ring-2 ring-offset-1 ring-blue-500 dark:ring-blue-400' : ''}`} />
+        </button>
+      ))}
+    </div>
+  );
 }
 
 export function TeamModal({ team, tasks, newMemberName, newMemberRole, onNameChange, onRoleChange, onUpdateMember, onAddMember, onAddMemberFromUser, onRemoveMember, onBulkAdd, onClose }: TeamModalProps): React.JSX.Element {
@@ -295,10 +334,11 @@ export function TeamModal({ team, tasks, newMemberName, newMemberRole, onNameCha
             <div className={`flex-1 min-w-0 flex items-center gap-2 px-3.5 py-2 rounded-full text-base md:text-xs field-text ${GLASS_PILL}`}>
               <Search className="w-3.5 h-3.5 shrink-0 text-slate-400" />
               <input
-                type="text"
+                type="search"
                 value={query}
                 onChange={e => setQuery(e.target.value)}
                 placeholder="Filter by name or role..."
+                aria-label="Filter by name or role"
                 className="flex-1 min-w-0 bg-transparent outline-none placeholder:text-slate-400"
               />
             </div>
@@ -332,6 +372,7 @@ export function TeamModal({ team, tasks, newMemberName, newMemberRole, onNameCha
                             value={draft.name}
                             onChange={e => setDraft(d => ({ ...d, name: e.target.value }))}
                             placeholder="Name"
+                            aria-label="Name"
                             disabled={isSaving}
                             className={`flex-1 min-w-0 font-semibold ${FIELD_INPUT}`}
                           />
@@ -340,6 +381,7 @@ export function TeamModal({ team, tasks, newMemberName, newMemberRole, onNameCha
                             value={draft.role}
                             onChange={e => setDraft(d => ({ ...d, role: e.target.value }))}
                             placeholder="Role"
+                            aria-label="Role"
                             disabled={isSaving}
                             className={`w-24 ${FIELD_INPUT}`}
                           />
@@ -356,22 +398,7 @@ export function TeamModal({ team, tasks, newMemberName, newMemberRole, onNameCha
                               />
                             </div>
                           )}
-                          <div className="flex items-center gap-1.5 flex-wrap" role="radiogroup" aria-label="Avatar color">
-                            {/* L6: foreign stored color gets an extra "current" swatch. */}
-                            {(MEMBER_COLORS.includes(draft.color) ? MEMBER_COLORS : [draft.color, ...MEMBER_COLORS]).map(c => (
-                              <button
-                                key={c}
-                                type="button"
-                                onClick={() => setDraft(d => ({ ...d, color: c }))}
-                                disabled={isSaving}
-                                aria-label={`Color ${c}`}
-                                aria-pressed={draft.color === c}
-                                className={`flex items-center justify-center rounded-full min-w-[44px] min-h-[44px] md:min-w-0 md:min-h-0 transition disabled:opacity-50 ${draft.color === c ? '' : 'opacity-60 hover:opacity-100'}`}
-                              >
-                                <span className={`block w-5 h-5 rounded-full ${c} ${draft.color === c ? 'ring-2 ring-offset-1 ring-blue-500 dark:ring-blue-400' : ''}`} />
-                              </button>
-                            ))}
-                          </div>
+                          <AvatarSwatches value={draft.color} onChange={(c) => setDraft(d => ({ ...d, color: c }))} disabled={isSaving} />
                           <div className="flex-1" />
                           <button
                             type="button"
@@ -439,9 +466,9 @@ export function TeamModal({ team, tasks, newMemberName, newMemberRole, onNameCha
           {canManage && (
             <>
               <form onSubmit={onAddMember} className="flex flex-col md:flex-row gap-2 pt-3 border-t border-slate-900/10 dark:border-white/10">
-                <input type="text" required value={newMemberName} onChange={e => onNameChange(e.target.value)} placeholder="New member name..." className={`flex-1 min-w-0 px-3.5 py-2 rounded-full text-base md:text-xs field-text ${GLASS_PILL}`} />
+                <input type="text" required value={newMemberName} onChange={e => onNameChange(e.target.value)} placeholder="New member name..." aria-label="New member name" className={`flex-1 min-w-0 px-3.5 py-2 rounded-full text-base md:text-xs field-text ${GLASS_PILL}`} />
                 <div className="flex gap-2 md:contents">
-                  <input type="text" value={newMemberRole} onChange={e => onRoleChange(e.target.value)} placeholder="Role" className={`flex-1 md:flex-none min-w-0 md:w-24 px-3 py-2 rounded-full text-base md:text-xs field-text ${GLASS_PILL}`} />
+                  <input type="text" value={newMemberRole} onChange={e => onRoleChange(e.target.value)} placeholder="Role" aria-label="New member role" className={`flex-1 md:flex-none min-w-0 md:w-24 px-3 py-2 rounded-full text-base md:text-xs field-text ${GLASS_PILL}`} />
                   <button type="submit" className="px-4 py-2 rounded-full text-xs font-semibold shrink-0 min-h-[44px] md:min-h-0 bg-gradient-to-b from-[#0a84ff] to-[#0066dc] text-white">Add</button>
                 </div>
               </form>

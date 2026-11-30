@@ -66,11 +66,11 @@ export function TaskComments({ taskId, canPost }: TaskCommentsProps) {
         Comments{comments !== null && comments.length > 0 ? ` (${comments.length})` : ''}
       </p>
       {loadError ? (
-        <p className="text-sm italic text-slate-400 dark:text-slate-500">{loadError}</p>
+        <p className="text-sm italic text-slate-500 dark:text-slate-400">{loadError}</p>
       ) : comments === null ? (
-        <p className="text-sm italic text-slate-400 dark:text-slate-500">Loading comments…</p>
+        <p className="text-sm italic text-slate-500 dark:text-slate-400">Loading comments…</p>
       ) : comments.length === 0 ? (
-        <p className="text-sm italic text-slate-400 dark:text-slate-500">No comments yet</p>
+        <p className="text-sm italic text-slate-500 dark:text-slate-400">No comments yet</p>
       ) : (
         <ul className="space-y-2.5">
           {comments.map(comment => (
@@ -78,7 +78,7 @@ export function TaskComments({ taskId, canPost }: TaskCommentsProps) {
               <div className="flex items-baseline justify-between gap-3">
                 <span className="text-sm font-semibold truncate">{comment.author}</span>
                 <span
-                  className="shrink-0 text-xs text-slate-400 dark:text-slate-500"
+                  className="shrink-0 text-xs text-slate-500 dark:text-slate-400"
                   title={comment.createdAt}
                 >
                   {formatRelativeTime(comment.createdAt)}
@@ -99,7 +99,7 @@ export function TaskComments({ taskId, canPost }: TaskCommentsProps) {
             maxLength={2000}
             data-testid="comment-input"
             aria-label="Write a comment"
-            className="w-full rounded-2xl px-3 py-2 text-sm bg-slate-900/[0.05] dark:bg-black/25 backdrop-blur-xl border border-white/60 dark:border-white/[0.14] outline-none transition focus:border-blue-400/60 focus-visible:ring-2 focus-visible:ring-blue-500/50 field-text placeholder:text-slate-400 dark:placeholder:text-slate-500 resize-y"
+            className="w-full rounded-2xl px-3 py-2 text-sm bg-slate-900/[0.05] dark:bg-black/25 backdrop-blur-xl border border-white/60 dark:border-white/[0.14] outline-none transition focus:border-blue-400/60 focus-visible:ring-2 focus-visible:ring-blue-500/50 field-text placeholder:text-slate-500 dark:placeholder:text-slate-400 resize-y"
           />
           {postError && (
             <p role="alert" data-testid="comment-error" className="text-sm text-rose-600 dark:text-rose-400">{postError}</p>

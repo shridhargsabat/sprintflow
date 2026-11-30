@@ -419,7 +419,7 @@ export default function DashboardView({
                   </span>
                 </div>
                 <div className="text-[11px] text-slate-700 dark:text-slate-300 truncate">
-                  {focus ? <><span className="font-semibold text-slate-900 dark:text-white">{focus.id}:</span> {focus.title}</> : <span className="text-slate-400 italic">No active tasks in this view</span>}
+                  {focus ? <><span className="font-semibold text-slate-900 dark:text-white">{focus.id}:</span> {focus.title}</> : <span className="text-slate-500 dark:text-slate-400 italic">No active tasks in this view</span>}
                 </div>
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between text-[10px] text-slate-600 dark:text-slate-400">
@@ -494,7 +494,7 @@ export default function DashboardView({
         </div>
         <div className="space-y-2 overflow-y-auto scroll-slim max-h-[260px] pr-1">
           {upcomingDeadlines.length === 0 ? (
-            <div className="py-8 text-center text-xs text-slate-400">All tasks in this view are completed.</div>
+            <div className="py-8 text-center text-xs text-slate-500 dark:text-slate-400">All tasks in this view are completed.</div>
           ) : upcomingDeadlines.map(t => {
             const p = PRIORITY_META[t.priority];
             const due = getDueMeta(t.dueDate, t.status);
@@ -536,7 +536,7 @@ export default function DashboardView({
         </div>
         <div className="space-y-2.5 overflow-y-auto scroll-slim max-h-[260px] pr-1">
           {backlogTasks.length === 0 ? (
-            <div className="py-8 text-center text-xs text-slate-400">Backlog is empty.</div>
+            <div className="py-8 text-center text-xs text-slate-500 dark:text-slate-400">Backlog is empty.</div>
           ) : backlogTasks.slice(0, 5).map(t => {
             const p = PRIORITY_META[t.priority];
             const names = assigneeNames(t.assignees) || 'Unassigned';

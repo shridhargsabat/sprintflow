@@ -99,14 +99,14 @@ export default function LoginView(): ReactElement {
         </div>
 
         {reason && (
-          <div className="mb-4 rounded-2xl bg-amber-500/15 border border-amber-400/30 px-4 py-2.5 flex items-center gap-2 text-xs font-medium text-amber-800 dark:text-amber-200">
+          <div role="status" className="mb-4 rounded-2xl bg-amber-500/15 border border-amber-400/30 px-4 py-2.5 flex items-center gap-2 text-xs font-medium text-amber-800 dark:text-amber-200">
             <Info className="w-4 h-4 shrink-0" />
             <span>{reason}</span>
           </div>
         )}
 
         {error && (
-          <div className="mb-4 rounded-2xl bg-rose-500/15 border border-rose-400/30 px-4 py-2.5 flex items-center gap-2 text-xs font-medium text-rose-700 dark:text-rose-200">
+          <div role="alert" className="mb-4 rounded-2xl bg-rose-500/15 border border-rose-400/30 px-4 py-2.5 flex items-center gap-2 text-xs font-medium text-rose-700 dark:text-rose-200">
             <AlertCircle className="w-4 h-4 shrink-0" />
             <span>{error}</span>
           </div>

@@ -98,7 +98,7 @@ export default function BacklogView({ tasks, sprints, onOpenTask, onOpenDetails,
             </thead>
             <tbody className="divide-y divide-slate-900/[0.06] dark:divide-white/[0.07] text-xs">
               {sortedBacklog.length === 0 ? (
-                <tr><td colSpan={7} className="py-12 text-center text-slate-400">No tasks match your current filters.</td></tr>
+                <tr><td colSpan={7} className="py-12 text-center text-slate-500 dark:text-slate-400">No tasks match your current filters.</td></tr>
               ) : sortedBacklog.map(t => {
                 const p = PRIORITY_META[t.priority];
                 const due = getDueMeta(t.dueDate, t.status);
@@ -188,7 +188,7 @@ export default function BacklogView({ tasks, sprints, onOpenTask, onOpenDetails,
             Edit / Pull-to-Sprint are full-width 44px-min buttons, always in-viewport. */}
         <div className="md:hidden divide-y divide-slate-900/[0.06] dark:divide-white/[0.07]">
           {sortedBacklog.length === 0 ? (
-            <p className="py-12 px-5 text-center text-xs text-slate-400">No tasks match your current filters.</p>
+            <p className="py-12 px-5 text-center text-xs text-slate-500 dark:text-slate-400">No tasks match your current filters.</p>
           ) : sortedBacklog.map(t => {
             const p = PRIORITY_META[t.priority];
             const due = getDueMeta(t.dueDate, t.status);
