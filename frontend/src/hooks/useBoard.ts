@@ -352,7 +352,8 @@ export function useBoard(deps: UseBoardDeps): UseBoard {
     try {
       const result = await api.closeSprint(id, rolloverTo);
       await refreshAll();
-      const dest = result.to === 'Backlog' || result.to === 'backlog' ? 'Backlog' : result.to;
+      // HG-10: backend sends to:null on backlog-drop closes — render Backlog.
+      const dest = result.to == null || result.to === 'Backlog' || result.to === 'backlog' ? 'Backlog' : result.to;
       showToast(
         result.moved > 0
           ? `Closed ${result.closed} · moved ${result.moved} to ${dest}`

@@ -1,5 +1,5 @@
 import type { TaskStatus } from '../types';
-import { TODAY_ISO } from '../constants';
+import { todayISO } from '../constants';
 
 export function getInitials(name: string): string {
   const parts = String(name || '?').trim().split(/\s+/);
@@ -68,10 +68,11 @@ export function workingDaysBetween(fromISO: string, toISO: string): number {
   return count;
 }
 
-export function getDueMeta(iso: string, status: TaskStatus): { text: string; cls: string } {
+export function getDueMeta(iso: string, status: TaskStatus, todayRef?: string): { text: string; cls: string } {
   if (status === 'done') return { text: formatShortDate(iso), cls: 'text-emerald-600 dark:text-emerald-400' };
   if (!iso) return { text: 'TBD', cls: 'text-slate-400' };
-  const today = new Date(TODAY_ISO + 'T00:00:00');
+  // HG-03: today at runtime (injectable for tests), never a frozen constant.
+  const today = new Date((todayRef ?? todayISO()) + 'T00:00:00');
   const due = new Date(iso + 'T00:00:00');
   const diffDays = Math.round((due.getTime() - today.getTime()) / 86400000);
   if (diffDays < 0) return { text: `${formatShortDate(iso)} · Overdue`, cls: 'text-rose-600 dark:text-rose-400 font-semibold' };

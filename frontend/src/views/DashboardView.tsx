@@ -24,7 +24,7 @@ import GlassTooltip from '../components/GlassTooltip';
 import AssigneeCluster, { assigneeNames } from '../components/AssigneeCluster';
 import { GlassChartTooltip } from '../components/GlassChartTooltip';
 import { EmptyState } from '../components/EmptyState';
-import { PRIORITY_META, GLASS_PANEL, GLASS_SUBCARD, GLASS_PILL, TODAY_ISO } from '../constants';
+import { PRIORITY_META, GLASS_PANEL, GLASS_SUBCARD, GLASS_PILL, todayISO } from '../constants';
 import { getInitials, formatShortDate, getDueMeta, addWorkingDaysISO, workingDaysBetween } from '../utils/format';
 import { resolveSprintName } from '../utils/sprint';
 
@@ -131,8 +131,9 @@ export default function DashboardView({
           ? 'Closed'
           : 'Planned';
       const badge = `${matched.name} · ${statusLabel}`;
-      const daysLeft = workingDaysBetween(TODAY_ISO, matched.endDate);
-      const daysUntilStart = workingDaysBetween(TODAY_ISO, matched.startDate);
+      const today = todayISO();
+      const daysLeft = workingDaysBetween(today, matched.endDate);
+      const daysUntilStart = workingDaysBetween(today, matched.startDate);
       // Themed titles key off list position (first = active, second = planned),
       // never the sprint's renameable name — visuals stay identical after rename.
       const position = sprints.findIndex(s => s.id === matched.id);

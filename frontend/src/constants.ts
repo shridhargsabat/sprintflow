@@ -1,6 +1,12 @@
 import type { TaskPriority, TaskStatus } from './types';
 
-export const TODAY_ISO = '2026-11-26';
+// HG-03: today's date (ISO, local timezone) computed at call time — the old
+// frozen TODAY_ISO constant drifted daily against backend convergence.
+export function todayISO(d = new Date()): string {
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  return `${d.getFullYear()}-${mm}-${dd}`;
+}
 
 export const DEFAULT_POINTS_SCALE: number[] = [1, 2, 3, 5, 8, 13];
 
