@@ -1223,7 +1223,10 @@ def rollover_sprint(
     {moved, task_ids, from, to}.
 
     Errors: unknown source/target sprint -> 404 (None for source, 404 for
-    target); missing/blank/same-as-source/non-sprint target -> 422.
+    target); missing/blank/same-as-source/non-sprint target -> 422;
+    closed target -> 400 (mirrors close_sprint). Rollover FROM a closed
+    source stays allowed: it is the escape hatch that moves tasks out of
+    a sprint that was closed around them.
     """
     clean = target.strip() if isinstance(target, str) else ""
     if not clean:
@@ -1241,9 +1244,14 @@ def rollover_sprint(
         row = conn.execute("SELECT id FROM sprints WHERE id = ?", (sprint_id,)).fetchone()
         if row is None:
             return None
-        dest = conn.execute("SELECT id FROM sprints WHERE id = ?", (clean,)).fetchone()
+        dest = conn.execute("SELECT id, status FROM sprints WHERE id = ?", (clean,)).fetchone()
         if dest is None:
             raise HTTPException(status_code=404, detail=f"Sprint not found: {clean}")
+        if dest["status"] == "closed":
+            raise HTTPException(
+                status_code=400,
+                detail=f"Cannot roll over to closed sprint: {clean}",
+            )
         ids = _move_unfinished_tasks(conn, sprint_id, clean)
     # Post-commit trail entries (guarded inside log_activity_many).
     log_activity_many(
