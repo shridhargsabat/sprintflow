@@ -834,21 +834,86 @@ def row_to_task(
     return task
 
 
+def link_payloads_for_tasks(
+    conn: sqlite3.Connection, task_ids: List[str]
+) -> Dict[str, Dict[str, Any]]:
+    """Batch embedded link payloads for many tasks (HG-18: kills the N+1).
+
+    One task_links query per chunk (each id binds twice — either endpoint
+    may hold the link) plus one summaries lookup, versus 4 queries per
+    task before. Shapes match the old per-task logic exactly: subtasks in
+    rowid order, related sorted by id (UNION ORDER BY id), first-rowid
+    parent (single-parent guard makes multi-parent legacy rows moot).
+    """
+    out: Dict[str, Dict[str, Any]] = {
+        tid: {"parent": None, "subtasks": [], "related": []} for tid in task_ids
+    }
+    if not task_ids:
+        return out
+    wanted = set(task_ids)
+    unique: List[str] = list(dict.fromkeys(task_ids))
+    parent_of: Dict[str, str] = {}
+    subtasks_of: Dict[str, List[str]] = {}
+    related_of: Dict[str, set] = {}
+    seen = set()
+    # 2 bind params per id (either endpoint) — half the L14 chunk stays
+    # well under SQLite's 32766 bind-variable limit.
+    chunk = _ASSIGNEE_LOOKUP_CHUNK // 2
+    for start in range(0, len(unique), chunk):
+        batch = unique[start:start + chunk]
+        placeholders = ",".join("?" for _ in batch)
+        rows = conn.execute(
+            "SELECT task_id, linked_task_id, kind FROM task_links "
+            f"WHERE task_id IN ({placeholders}) "
+            f"OR linked_task_id IN ({placeholders}) "
+            "ORDER BY rowid",
+            (*batch, *batch),
+        ).fetchall()
+        for r in rows:
+            key = (r["task_id"], r["linked_task_id"], r["kind"])
+            if key in seen:
+                continue  # endpoints split across chunks: row returned twice
+            seen.add(key)
+            src, dst, kind = key
+            if kind == TASK_LINK_SUBTASK:
+                if src in wanted:
+                    subtasks_of.setdefault(src, []).append(dst)
+                if dst in wanted and dst not in parent_of:
+                    parent_of[dst] = src
+            elif kind == TASK_LINK_RELATED:
+                if src in wanted:
+                    related_of.setdefault(src, set()).add(dst)
+                if dst in wanted:
+                    related_of.setdefault(dst, set()).add(src)
+    linked_ids = (
+        list(parent_of.values())
+        + [i for ids in subtasks_of.values() for i in ids]
+        + [i for ids in related_of.values() for i in ids]
+    )
+    summaries = link_summaries(conn, linked_ids)
+    for tid in unique:
+        pid = parent_of.get(tid)
+        out[tid] = {
+            "parent": summaries.get(pid) if pid else None,
+            "subtasks": [
+                summaries[i] for i in subtasks_of.get(tid, []) if i in summaries
+            ],
+            "related": [
+                summaries[i]
+                for i in sorted(related_of.get(tid, ()))
+                if i in summaries
+            ],
+        }
+    return out
+
+
 def link_payload_for_task(conn: sqlite3.Connection, task_id: str) -> Dict[str, Any]:
     """Embedded link summaries for one task: parent/subtasks/related.
 
-    NOTE (N+1): list_tasks calls this once per task (4 small indexed
-    queries each). Fine at board scale (hundreds of tasks); batch into
-    links_by_task if list latency ever matters.
+    Thin wrapper over link_payloads_for_tasks (HG-18): one code path so
+    the shape cannot drift; single-task callers issue 2 queries.
     """
-    links = links_for_task(conn, task_id)
-    ids = [i for i in [links["parent"], *links["subtasks"], *links["related"]] if i]
-    summaries = link_summaries(conn, ids)
-    return {
-        "parent": summaries.get(links["parent"]) if links["parent"] else None,
-        "subtasks": [summaries[i] for i in links["subtasks"] if i in summaries],
-        "related": [summaries[i] for i in links["related"] if i in summaries],
-    }
+    return link_payloads_for_tasks(conn, [task_id])[task_id]
 
 
 def fetch_task(conn: sqlite3.Connection, task_id: str) -> Dict[str, Any]:
@@ -1500,12 +1565,13 @@ def list_tasks(
         task_ids = [r["id"] for r in rows]
         assignee_map = assignees_by_task(conn, task_ids)
         tag_map = tags_by_task(conn, task_ids)
+        link_map = link_payloads_for_tasks(conn, task_ids)
         return [
             row_to_task(
                 r,
                 assignee_map.get(r["id"], []),
                 tag_map.get(r["id"], []),
-                link_payload_for_task(conn, r["id"]),
+                link_map.get(r["id"]),
             )
             for r in rows
         ]
@@ -1819,21 +1885,29 @@ def links_for_task(conn: sqlite3.Connection, task_id: str) -> Dict[str, Any]:
 def link_summaries(
     conn: sqlite3.Connection, task_ids: List[str]
 ) -> Dict[str, Dict[str, Any]]:
-    """{id: {id, title, status, points}} for existing ids (one query)."""
+    """{id: {id, title, status, points}} for existing ids (chunked queries).
+
+    HG-18: the batched link payloads can pass thousands of ids; chunk like
+    the other *_by_task lookups so one call can never breach SQLite's
+    bind-variable limit. Single query for lists under the chunk size.
+    """
     out: Dict[str, Dict[str, Any]] = {}
     if not task_ids:
         return out
-    placeholders = ",".join("?" for _ in task_ids)
-    for r in conn.execute(
-        f"SELECT id, title, status, points FROM tasks WHERE id IN ({placeholders})",
-        task_ids,
-    ).fetchall():
-        out[str(r["id"])] = {
-            "id": r["id"],
-            "title": r["title"],
-            "status": r["status"],
-            "points": r["points"],
-        }
+    unique: List[str] = list(dict.fromkeys(task_ids))
+    for start in range(0, len(unique), _ASSIGNEE_LOOKUP_CHUNK):
+        batch = unique[start:start + _ASSIGNEE_LOOKUP_CHUNK]
+        placeholders = ",".join("?" for _ in batch)
+        for r in conn.execute(
+            f"SELECT id, title, status, points FROM tasks WHERE id IN ({placeholders})",
+            batch,
+        ).fetchall():
+            out[str(r["id"])] = {
+                "id": r["id"],
+                "title": r["title"],
+                "status": r["status"],
+                "points": r["points"],
+            }
     return out
 
 
