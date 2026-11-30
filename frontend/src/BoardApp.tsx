@@ -229,6 +229,7 @@ export default function BoardApp() {
           onExportJson={() => { board.handleExportJson(); setMenuOpen(false); }}
           onImportJson={(e) => { board.handleImportJson(e); setMenuOpen(false); }}
           fileInputRef={board.fileInputRef}
+          onOpenTask={openDetailsById}
         />
 
         {board.apiError && (
