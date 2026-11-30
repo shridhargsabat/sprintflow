@@ -237,6 +237,8 @@ def init_db(db_path: Optional[str] = None) -> None:
         seed_users(conn)
         # Per-task activity trail (idempotent; additive for live DBs).
         conn.executescript(TASK_ACTIVITY_DDL)
+        # Per-task comment thread (idempotent; additive for live DBs).
+        conn.executescript(TASK_COMMENTS_DDL)
 
 
 def _migrate_task_assignees(conn: sqlite3.Connection) -> None:
@@ -353,6 +355,25 @@ TASK_ACTIVITY_DDL = """
 # A 'deleted' entry is logged after the task row is removed, and the trail
 # (including that entry) stays queryable afterwards — GET returns it instead
 # of 404ing, so clients stay fail-soft.
+
+# Per-task comment thread. Purely additive: no existing table is altered.
+# author_id has no FK (deleted users render as 'Unknown', never ghosted);
+# task_id cascades so deleting a task removes its thread.
+TASK_COMMENTS_DDL = """
+    CREATE TABLE IF NOT EXISTS task_comments (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+        author_id INTEGER NOT NULL,
+        body TEXT NOT NULL,
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_task_comments_task
+        ON task_comments(task_id, id ASC);
+"""
+
+# Max comment body length (characters). Enforced as 422 by the pydantic
+# model; the router rejects blank-after-strip bodies with 400.
+TASK_COMMENT_MAX_BODY = 2000
 
 
 def _rebuild_tasks_without_legacy_columns(conn: sqlite3.Connection) -> None:
@@ -720,6 +741,7 @@ def seed_demo_user(conn: sqlite3.Connection) -> None:
 def reset_db(db_path: Optional[str] = None) -> None:
     with get_conn(db_path) as conn:
         conn.execute("DELETE FROM task_activity")
+        conn.execute("DELETE FROM task_comments")
         conn.execute("DELETE FROM task_tags")
         conn.execute("DELETE FROM task_assignees")
         conn.execute("DELETE FROM task_links")
@@ -1997,6 +2019,7 @@ ACTIVITY_ACTION_UPDATED = "updated"
 ACTIVITY_ACTION_ROLLOVER = "rollover"
 ACTIVITY_ACTION_DELETED = "deleted"
 ACTIVITY_ACTION_LINK = "link"
+ACTIVITY_ACTION_COMMENTED = "commented"
 
 # Task-dict fields diffed for the trail (PUT /tasks/{id}). Only fields whose
 # value actually changed produce rows — unchanged fields log nothing.
@@ -2192,3 +2215,64 @@ def list_task_activity(
             }
             for r in rows
         ]
+
+
+# ---------- per-task comments ----------
+
+COMMENT_SELECT = """
+    SELECT c.id, c.task_id, c.author_id, c.body, c.created_at,
+           u.name AS author_name, u.email AS author_email
+    FROM task_comments c
+    LEFT JOIN users u ON u.id = c.author_id
+"""
+
+
+def _row_to_comment(row: sqlite3.Row) -> Dict[str, Any]:
+    # Deleted authors render as 'Unknown' (no FK on author_id, so the row
+    # survives user deletion and never ghosts a null name into the UI).
+    return {
+        "id": row["id"],
+        "taskId": row["task_id"],
+        "authorId": row["author_id"],
+        "author": row["author_name"] if row["author_name"] is not None else "Unknown",
+        "authorEmail": row["author_email"] if row["author_email"] is not None else "",
+        "body": row["body"],
+        "createdAt": row["created_at"],
+    }
+
+
+def list_task_comments(
+    task_id: str, db_path: Optional[str] = None
+) -> List[Dict[str, Any]]:
+    """A task's comments, oldest first (newest last). Empty when none."""
+    with get_conn(db_path) as conn:
+        conn.executescript(TASK_COMMENTS_DDL)
+        rows = conn.execute(
+            COMMENT_SELECT + "WHERE c.task_id = ? ORDER BY c.id ASC",
+            (task_id,),
+        ).fetchall()
+        return [_row_to_comment(r) for r in rows]
+
+
+def create_task_comment(
+    conn: sqlite3.Connection,
+    task_id: str,
+    author: Dict[str, Any],
+    body: str,
+) -> Dict[str, Any]:
+    """Insert one comment (task must exist — the router 404s first)."""
+    conn.executescript(TASK_COMMENTS_DDL)
+    cur = conn.execute(
+        "INSERT INTO task_comments (task_id, author_id, body) VALUES (?, ?, ?)",
+        (task_id, author["id"], body),
+    )
+    row = conn.execute(
+        COMMENT_SELECT + "WHERE c.id = ?", (cur.lastrowid,)
+    ).fetchone()
+    # L13-style guard: the row was just inserted, but a concurrent reset
+    # could have wiped it — fail loudly (503) rather than TypeErroring.
+    if row is None:
+        raise HTTPException(
+            status_code=503, detail="Comment was lost to a concurrent reset; please retry"
+        )
+    return _row_to_comment(row)
