@@ -62,6 +62,13 @@ export interface TaskLink {
   kind: TaskLinkKind;
 }
 
+export interface TaskPRLink {
+  task_id: string;
+  repo: string;
+  number: number;
+  url: string;
+}
+
 export interface BoardLink {
   from: string;
   to: string;
