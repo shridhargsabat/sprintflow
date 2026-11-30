@@ -10,6 +10,7 @@ import AssigneeCluster, { assigneeColor } from './AssigneeCluster';
 import Dropdown from './Dropdown';
 import TaskActivityTimeline from './TaskActivityTimeline';
 import TaskComments from './TaskComments';
+import TaskTimeLog from './TaskTimeLog';
 import { Modal, MODAL_CLOSE_BUTTON_CLASS } from './Modal';
 import { EyebrowBadge } from './EyebrowBadge';
 import { resolveSprintName } from '../utils/sprint';
@@ -458,6 +459,8 @@ export function TaskDetailsModal({ task, tasks, sprints, onClose, onEdit, onDele
           </div>
 
           <TaskActivityTimeline taskId={task.id} sprints={sprints} />
+
+          <TaskTimeLog taskId={task.id} canLog={canEdit} />
 
           <TaskComments taskId={task.id} canPost={canEdit} />
     </Modal>

@@ -1,3 +1,5 @@
+import { useEffect, useState } from 'react';
+import { api } from '../api';
 import { GLASS_PANEL, GLASS_SUBCARD } from '../constants';
 import { formatShortDate } from '../utils/format';
 import { resolveSprintName } from '../utils/sprint';
@@ -7,6 +9,12 @@ import { PointsBadge } from './PointsBadge';
 
 function pts(n: number): string {
   return `${n} ${n === 1 ? 'pt' : 'pts'}`;
+}
+
+function formatLogged(totalMinutes: number): string {
+  const h = Math.floor(totalMinutes / 60);
+  const m = totalMinutes % 60;
+  return h > 0 ? `${h}h ${m}m logged` : `${m}m logged`;
 }
 
 function TaskRow({
@@ -86,6 +94,18 @@ function Section({
 export function SprintReportBody({ report, sprints, onOpenDetails }: { report: SprintReport; sprints: SprintConfig[]; onOpenDetails?: (taskId: string) => void }) {
   const status: SprintStatus = report.sprint.status ?? 'planned';
   const nameOf = (ref: string | null): string => (ref === null ? '—' : resolveSprintName(sprints, ref));
+  // Sprint time totals are fetched here (fail-soft) so the presentational
+  // report callers need no changes.
+  const [loggedMinutes, setLoggedMinutes] = useState<number | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    setLoggedMinutes(null);
+    api.getSprintTimeTotals(report.sprint.id).then(
+      totals => { if (!cancelled) setLoggedMinutes(totals.totalMinutes); },
+      () => { if (!cancelled) setLoggedMinutes(null); },
+    );
+    return () => { cancelled = true; };
+  }, [report.sprint.id]);
 
   return (
     <div data-testid="sprint-report" className={`lg-enter lg-delay-2 rounded-[32px] overflow-hidden p-6 space-y-4 ${GLASS_PANEL}`}>
@@ -93,6 +113,9 @@ export function SprintReportBody({ report, sprints, onOpenDetails }: { report: S
         <p className="text-[11px] text-slate-600 dark:text-slate-400">
           {formatShortDate(report.sprint.startDate)} – {formatShortDate(report.sprint.endDate)} · {report.sprint.lengthDays} working days ·{' '}
           {report.totals.tasks} {report.totals.tasks === 1 ? 'task' : 'tasks'} · {pts(report.totals.points)}
+          {loggedMinutes !== null && (
+            <span data-testid="sprint-time-totals"> · {formatLogged(loggedMinutes)}</span>
+          )}
         </p>
         <SprintStatusBadge status={status} />
       </div>

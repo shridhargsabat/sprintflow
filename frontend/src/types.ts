@@ -164,6 +164,29 @@ export interface TaskComment {
   createdAt: string;
 }
 
+export interface TimeEntry {
+  id: number;
+  taskId: string;
+  userId: number;
+  user: string;
+  userEmail: string;
+  minutes: number;
+  note: string;
+  loggedAt: string;
+}
+
+export interface SprintTimeTaskTotal {
+  taskId: string;
+  minutes: number;
+  entries: number;
+}
+
+export interface SprintTimeTotals {
+  sprint: string;
+  totalMinutes: number;
+  tasks: SprintTimeTaskTotal[];
+}
+
 /** One task row inside a sprint report section (current tasks). */
 export interface SprintReportTask {
   id: string;
