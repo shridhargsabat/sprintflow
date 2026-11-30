@@ -161,7 +161,7 @@ export function UsersModal({ onClose }: { onClose: () => void }): React.JSX.Elem
       onClose={onClose}
       labelledBy="users-modal-title"
       maxWidth="max-w-md"
-      panelLayout="flex flex-col md:block max-h-[90vh] md:max-h-none"
+      panelLayout="flex flex-col md:block max-h-[90dvh] md:max-h-none"
       headerClassName={`${MODAL_HEADER_CLASS} shrink-0`}
       bodyClassName="p-6 space-y-4 md:overflow-visible min-h-0"
       bodyMaxH={null}
@@ -249,7 +249,7 @@ export function UsersModal({ onClose }: { onClose: () => void }): React.JSX.Elem
                       <input type="password" value={ePassword} onChange={e => setEPassword(e.target.value)} placeholder="New pw (blank=keep)" className={`w-36 ${FIELD}`} />
                     </div>
                     <div className="flex gap-2 justify-end">
-                      <button type="button" onClick={() => setEditingId(null)} className="px-3.5 py-1.5 rounded-full text-xs font-medium min-h-[44px] md:min-h-0 hover:bg-white/60 dark:hover:bg-white/10">Cancel</button>
+                      <button type="button" onClick={() => setEditingId(null)} className="px-3.5 py-1.5 rounded-full text-xs font-medium min-h-[44px] md:min-h-0 hover:bg-white/60 dark:hover:bg-white/10 outline-none focus-visible:ring-2 focus-visible:ring-blue-500/50">Cancel</button>
                       <button type="button" onClick={() => handleSaveEdit(u)} disabled={eSaving} className="px-4 py-1.5 rounded-full text-xs font-semibold min-h-[44px] md:min-h-0 bg-gradient-to-b from-[#0a84ff] to-[#0066dc] text-white disabled:opacity-60">
                         {eSaving ? 'Saving…' : 'Save'}
                       </button>

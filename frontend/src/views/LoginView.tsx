@@ -76,7 +76,7 @@ export default function LoginView(): ReactElement {
 
   return (
     <div
-      className="min-h-screen relative overflow-hidden flex items-center justify-center px-4 text-slate-900 dark:text-slate-100"
+      className="min-h-dvh relative overflow-hidden flex items-center justify-center px-4 text-slate-900 dark:text-slate-100"
       style={{ fontFamily: '-apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Inter Variable", "Inter", sans-serif', fontSizeAdjust: 'from-font' }}
     >
       {/* Ambient Mesh Wallpaper (visible through the glass card) */}
@@ -122,7 +122,7 @@ export default function LoginView(): ReactElement {
               value={email}
               onChange={e => setEmail(e.target.value)}
               placeholder="you@company.com"
-              className="field-text w-full rounded-2xl bg-white/70 dark:bg-white/10 border border-white/80 dark:border-white/15 px-4 py-2.5 text-base md:text-sm text-slate-900 dark:text-slate-100 outline-none focus:border-sky-400/60 focus:ring-2 focus:ring-sky-400/30 transition"
+              className="field-text w-full rounded-2xl bg-white/70 dark:bg-white/10 border border-white/80 dark:border-white/15 px-4 py-2.5 text-base md:text-sm text-slate-900 dark:text-slate-100 outline-none focus-visible:border-sky-400/60 focus-visible:ring-2 focus-visible:ring-sky-400/30 transition"
             />
           </label>
 
@@ -136,13 +136,13 @@ export default function LoginView(): ReactElement {
                 value={password}
                 onChange={e => setPassword(e.target.value)}
                 placeholder="••••••••"
-                className="field-text w-full rounded-2xl bg-white/70 dark:bg-white/10 border border-white/80 dark:border-white/15 px-4 py-2.5 pr-11 text-base md:text-sm text-slate-900 dark:text-slate-100 outline-none focus:border-sky-400/60 focus:ring-2 focus:ring-sky-400/30 transition"
+                className="field-text w-full rounded-2xl bg-white/70 dark:bg-white/10 border border-white/80 dark:border-white/15 px-4 py-2.5 pr-11 text-base md:text-sm text-slate-900 dark:text-slate-100 outline-none focus-visible:border-sky-400/60 focus-visible:ring-2 focus-visible:ring-sky-400/30 transition"
               />
               <button
                 type="button"
                 onClick={() => setShowPassword(s => !s)}
                 aria-label={showPassword ? 'Hide password' : 'Show password'}
-                className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 rounded-full min-w-[44px] min-h-[44px] md:min-w-0 md:min-h-0 flex items-center justify-center text-slate-500 dark:text-slate-400 hover:bg-slate-500/10 transition"
+                className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 rounded-full pointer-coarse:min-w-[44px] pointer-coarse:min-h-[44px] flex items-center justify-center text-slate-500 dark:text-slate-400 hover:bg-slate-500/10 transition outline-none focus-visible:ring-2 focus-visible:ring-sky-400/60"
               >
                 {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
               </button>
@@ -152,7 +152,7 @@ export default function LoginView(): ReactElement {
           <button
             type="submit"
             disabled={busy}
-            className="lg-press mt-1 w-full rounded-full bg-gradient-to-b from-[#0a84ff] to-[#0066dc] text-white text-sm font-semibold py-2.5 px-5 min-h-[44px] md:min-h-0 flex items-center justify-center gap-2 shadow-[0_10px_28px_-8px_rgba(10,132,255,0.6),inset_0_1px_1px_rgba(255,255,255,0.45)] disabled:opacity-60 disabled:cursor-wait"
+            className="lg-press mt-1 w-full rounded-full bg-gradient-to-b from-[#0a84ff] to-[#0066dc] text-white text-sm font-semibold py-2.5 px-5 pointer-coarse:min-h-[44px] flex items-center justify-center gap-2 shadow-[0_10px_28px_-8px_rgba(10,132,255,0.6),inset_0_1px_1px_rgba(255,255,255,0.45)] disabled:opacity-60 disabled:cursor-wait outline-none focus-visible:ring-2 focus-visible:ring-sky-400/60"
           >
             {busy && <Loader2 className="w-4 h-4 motion-safe:animate-spin" />}
             {busy ? 'Signing in…' : 'Sign in'}
@@ -161,7 +161,7 @@ export default function LoginView(): ReactElement {
         {demoEnabled && (
           <div className="mt-4 border-t border-slate-500/10 pt-4">
             <button type="button" disabled={busy || demoBusy} onClick={onTryDemo}
-              className="lg-press w-full rounded-full text-sm font-semibold py-2.5 px-5 min-h-[44px] md:min-h-0 flex items-center justify-center gap-2 bg-white/60 dark:bg-white/10 border border-white/80 dark:border-white/15 backdrop-blur transition disabled:opacity-60 disabled:cursor-wait">
+              className="lg-press w-full rounded-full text-sm font-semibold py-2.5 px-5 pointer-coarse:min-h-[44px] flex items-center justify-center gap-2 bg-white/60 dark:bg-white/10 border border-white/80 dark:border-white/15 backdrop-blur transition disabled:opacity-60 disabled:cursor-wait outline-none focus-visible:ring-2 focus-visible:ring-sky-400/60">
               {demoBusy && <Loader2 className="w-4 h-4 motion-safe:animate-spin" />}
               {demoBusy ? 'Preparing demo…' : 'Try the demo'}
             </button>
