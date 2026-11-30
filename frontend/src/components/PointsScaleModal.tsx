@@ -33,8 +33,8 @@ export function PointsScaleModal({ scale, onClose, onSave }: PointsScaleModalPro
   const [raw, setRaw] = useState<string>(scale.join(', '));
 
   const { values, error } = useMemo(() => parseScaleInput(raw), [raw]);
-  const sorted = useMemo(() => [...values].sort((a, b) => a - b), [values]);
-  const dirty = !error && (sorted.join(',') !== [...scale].sort((a, b) => a - b).join(','));
+  const sorted = useMemo(() => values.toSorted((a, b) => a - b), [values]);
+  const dirty = !error && (sorted.join(',') !== scale.toSorted((a, b) => a - b).join(','));
   const isDefault = !error && sorted.join(',') === DEFAULT_POINTS_SCALE.join(',');
 
   return (
