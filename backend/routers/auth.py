@@ -19,15 +19,23 @@ class LoginPayload(BaseModel):
 
 @router.post("/login")
 def login(payload: LoginPayload, request: Request) -> Dict[str, Any]:
-    # H2: throttle BEFORE bcrypt so guessing cannot burn CPU unauthenticated.
+    # H2/HG-02: throttle BEFORE bcrypt so guessing cannot burn CPU
+    # unauthenticated. Both layers must allow: per-(IP,email) stops
+    # targeted guessing; per-IP stops distinct-email rotation.
     client_ip = request.client.host if request.client else "unknown"
     bucket_key = ratelimit.key_for(client_ip, payload.email)
+    ip_bucket_key = ratelimit.ip_key_for(client_ip)
     allowed, retry_after = ratelimit.is_allowed(bucket_key)
-    if not allowed:
+    ip_allowed, ip_retry_after = ratelimit.is_ip_allowed(ip_bucket_key)
+    if not allowed or not ip_allowed:
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
             detail="Too many login attempts, try again later",
-            headers={"Retry-After": ratelimit.retry_after_header(retry_after)},
+            headers={
+                "Retry-After": ratelimit.retry_after_header(
+                    max(retry_after, ip_retry_after)
+                )
+            },
         )
     user = auth.get_user_by_email(payload.email)
     # M2: on unknown email still run a full bcrypt verify against the dummy
@@ -37,6 +45,7 @@ def login(payload: LoginPayload, request: Request) -> Dict[str, Any]:
     password_ok = auth.verify_password(payload.password, password_hash)
     if user is None or not password_ok:
         ratelimit.record_failure(bucket_key)
+        ratelimit.record_ip_failure(ip_bucket_key)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid email or password"
         )
