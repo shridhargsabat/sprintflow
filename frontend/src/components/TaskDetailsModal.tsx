@@ -1,10 +1,10 @@
-import { useState } from 'react';
-import { ArrowUpToLine, Calendar, Pencil, Plus, X } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { ArrowUpToLine, Calendar, ExternalLink, Pencil, Plus, X } from 'lucide-react';
 import { api } from '../api';
 import { usePermissions } from '../auth/usePermissions';
 import { GLASS_PILL, PRIORITY_META, STATUS_COLUMNS } from '../constants';
 import { getDueMeta, getInitials } from '../utils/format';
-import type { Task, SprintConfig, TaskLinkKind, TaskLinkSummary, ToastType } from '../types';
+import type { Task, SprintConfig, TaskLinkKind, TaskLinkSummary, TaskPRLink, ToastType } from '../types';
 import GlassTooltip from './GlassTooltip';
 import AssigneeCluster, { assigneeColor } from './AssigneeCluster';
 import Dropdown from './Dropdown';
@@ -67,6 +67,53 @@ export function TaskDetailsModal({ task, tasks, sprints, onClose, onEdit, onDele
   const { can } = usePermissions();
   const canEdit = can('tasks.edit');
   const [linking, setLinking] = useState<TaskLinkKind | null>(null);
+  const [prs, setPrs] = useState<TaskPRLink[]>([]);
+  const [prRepo, setPrRepo] = useState('');
+  const [prNumber, setPrNumber] = useState('');
+  const [prAdding, setPrAdding] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    setPrs([]);
+    setPrRepo('');
+    setPrNumber('');
+    api.getTaskPRs(task.id).then(
+      (rows) => { if (!cancelled) setPrs(rows); },
+      () => { if (!cancelled) setPrs([]); },
+    );
+    return () => { cancelled = true; };
+  }, [task.id]);
+
+  const handleAddPR = async (): Promise<void> => {
+    const repo = prRepo.trim();
+    const number = Number(prNumber.trim());
+    if (!repo || !Number.isInteger(number) || number < 1) {
+      showToast('Enter a repo (owner/name) and a positive PR number', 'error');
+      return;
+    }
+    setPrAdding(true);
+    try {
+      const created = await api.addTaskPR(task.id, repo, number);
+      setPrs((prev) => (prev.some((p) => p.repo === created.repo && p.number === created.number) ? prev : [...prev, created]));
+      setPrRepo('');
+      setPrNumber('');
+      showToast(`Linked ${created.repo}#${created.number}`, 'success');
+    } catch (e) {
+      showToast(e instanceof Error ? e.message : 'Failed to link PR', 'error');
+    } finally {
+      setPrAdding(false);
+    }
+  };
+
+  const handleUnlinkPR = async (repo: string, number: number): Promise<void> => {
+    try {
+      await api.removeTaskPR(task.id, repo, number);
+      setPrs((prev) => prev.filter((p) => !(p.repo === repo && p.number === number)));
+      showToast(`Unlinked ${repo}#${number}`, 'success');
+    } catch (e) {
+      showToast(e instanceof Error ? e.message : 'Failed to unlink PR', 'error');
+    }
+  };
 
   const statusMeta = STATUS_COLUMNS.find(s => s.id === task.status);
   const priorityMeta = PRIORITY_META[task.priority];
@@ -333,6 +380,79 @@ export function TaskDetailsModal({ task, tasks, sprints, onClose, onEdit, onDele
                     Link related…
                   </button>
                 )}
+              </div>
+            )}
+          </div>
+
+          <div data-testid="task-prs">
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1.5">
+              Linked PRs ({prs.length})
+            </p>
+            {prs.length === 0 ? (
+              <p className="text-sm italic text-slate-400 dark:text-slate-500">No linked pull requests</p>
+            ) : (
+              <ul className="space-y-1">
+                {prs.map((pr) => (
+                  <li key={`${pr.repo}#${pr.number}`} className="flex items-center gap-2 min-w-0">
+                    <span className="flex-1 min-w-0 truncate text-sm font-mono">
+                      {pr.repo}#{pr.number}
+                    </span>
+                    <a
+                      href={pr.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      data-testid={`pr-open-${pr.number}`}
+                      className="shrink-0 inline-flex items-center gap-1 text-xs font-semibold text-blue-600 dark:text-blue-300 hover:underline pointer-coarse:min-h-[44px] items-center"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" />
+                      Open
+                    </a>
+                    {canEdit && (
+                      <button
+                        type="button"
+                        onClick={() => { void handleUnlinkPR(pr.repo, pr.number); }}
+                        aria-label={`Unlink ${pr.repo}#${pr.number}`}
+                        data-testid={`pr-unlink-${pr.number}`}
+                        className="shrink-0 w-7 h-7 pointer-coarse:w-11 pointer-coarse:h-11 rounded-full hover:bg-white/60 dark:hover:bg-white/10 flex items-center justify-center text-slate-500 dark:text-slate-400"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+            {canEdit && (
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                <input
+                  type="text"
+                  value={prRepo}
+                  onChange={(e) => setPrRepo(e.target.value)}
+                  placeholder="owner/repo"
+                  aria-label="PR repository"
+                  data-testid="pr-repo-input"
+                  className="min-w-[160px] flex-1 rounded-2xl px-3 py-2 text-base md:text-xs pointer-coarse:min-h-[44px] bg-slate-900/[0.05] dark:bg-black/25 backdrop-blur-xl border border-white/60 dark:border-white/[0.14] outline-none transition focus:border-blue-400/60 focus-visible:ring-2 focus-visible:ring-blue-500/50 field-text"
+                />
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  value={prNumber}
+                  onChange={(e) => setPrNumber(e.target.value)}
+                  placeholder="#"
+                  aria-label="PR number"
+                  data-testid="pr-number-input"
+                  className="w-20 rounded-2xl px-3 py-2 text-base md:text-xs pointer-coarse:min-h-[44px] bg-slate-900/[0.05] dark:bg-black/25 backdrop-blur-xl border border-white/60 dark:border-white/[0.14] outline-none transition focus:border-blue-400/60 focus-visible:ring-2 focus-visible:ring-blue-500/50 field-text"
+                />
+                <button
+                  type="button"
+                  onClick={() => { void handleAddPR(); }}
+                  disabled={prAdding}
+                  data-testid="pr-add"
+                  className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-semibold pointer-coarse:min-h-[44px] ${GLASS_PILL}`}
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  Link PR
+                </button>
               </div>
             )}
           </div>

@@ -1,4 +1,4 @@
-import type { BoardImport, FlowStats, SprintConfig, SprintPatch, SprintReport, SprintStatus, Task, TaskActivityEntry, TaskComment, TaskLink, TaskLinkKind, TaskPayload, TaskStatus, TeamMember } from './types';
+import type { BoardImport, FlowStats, SprintConfig, SprintPatch, SprintReport, SprintStatus, Task, TaskActivityEntry, TaskComment, TaskLink, TaskLinkKind, TaskPRLink, TaskPayload, TaskStatus, TeamMember } from './types';
 
 export type { SprintStatus };
 
@@ -265,6 +265,12 @@ export const api = {
     request<TaskComment[]>(`/tasks/${encodeURIComponent(id)}/comments`),
   postTaskComment: (id: string, body: string): Promise<TaskComment> =>
     request<TaskComment>(`/tasks/${encodeURIComponent(id)}/comments`, { method: 'POST', body: JSON.stringify({ body }) }),
+  getTaskPRs: (id: string): Promise<TaskPRLink[]> =>
+    request<TaskPRLink[]>(`/tasks/${encodeURIComponent(id)}/prs`),
+  addTaskPR: (id: string, repo: string, number: number): Promise<TaskPRLink> =>
+    request<TaskPRLink>(`/tasks/${encodeURIComponent(id)}/prs`, { method: 'POST', body: JSON.stringify({ repo, number }) }),
+  removeTaskPR: (id: string, repo: string, number: number): Promise<{ removed: boolean }> =>
+    request<{ removed: boolean }>(`/tasks/${encodeURIComponent(id)}/prs?repo=${encodeURIComponent(repo)}&number=${number}`, { method: 'DELETE' }),
 
   getTeam: (): Promise<TeamMember[]> => request<TeamMember[]>('/team'),
   addMember: (payload: MemberPayload): Promise<TeamMember> =>
