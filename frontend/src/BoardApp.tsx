@@ -18,6 +18,7 @@ import DashboardView from './views/DashboardView';
 const KanbanView = lazy(() => import('./views/KanbanView'));
 const BacklogView = lazy(() => import('./views/BacklogView'));
 const ReportsView = lazy(() => import('./views/ReportsView'));
+const MyWorkView = lazy(() => import('./views/MyWorkView'));
 import type { PriorityFilter, Task, TaskFormValues, TaskModalState, TaskStatus } from './types';
 
 export default function BoardApp() {
@@ -316,6 +317,13 @@ export default function BoardApp() {
                   sprints={board.sprints}
                   defaultSprintId={activeSprint ? activeSprint.id : null}
                   onOpenDetails={openDetailsById}
+                />
+              )}
+              {activeView === 'mywork' && (
+                <MyWorkView
+                  tasks={board.tasks}
+                  searchQuery={searchQuery}
+                  onOpenDetails={(task) => openDetails(task)}
                 />
               )}
               </Suspense>
