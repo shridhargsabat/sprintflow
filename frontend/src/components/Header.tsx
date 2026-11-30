@@ -18,6 +18,7 @@ import {
   Sun,
   Tags,
   Upload,
+  User,
   Users,
 } from 'lucide-react';
 import { GLASS_MENU, GLASS_PANEL, GLASS_PILL } from '../constants';
@@ -107,6 +108,7 @@ export default function Header({
               { id: 'dashboard', label: 'Dashboard', icon: LayoutGrid },
               { id: 'kanban', label: 'Kanban', icon: Kanban },
               { id: 'backlog', label: 'Backlog & Schedule', short: 'Backlog', icon: ListChecks },
+              { id: 'mywork', label: 'My Work', icon: User },
               { id: 'reports', label: 'Reports', icon: FileText }
             ].map(tab => {
               const Icon = tab.icon;
@@ -267,6 +269,7 @@ export default function Header({
             { id: 'dashboard', label: 'Dashboard', icon: LayoutGrid },
             { id: 'kanban', label: 'Kanban', icon: Kanban },
             { id: 'backlog', label: 'Backlog', icon: ListChecks },
+            { id: 'mywork', label: 'My Work', icon: User },
             { id: 'reports', label: 'Reports', icon: FileText }
           ].map(tab => {
             const Icon = tab.icon;
