@@ -4,6 +4,7 @@ import { Plus } from 'lucide-react';
 import Calendar from './Calendar';
 import Dropdown from './Dropdown';
 import ConfirmDialog from './ConfirmDialog';
+import { RecurringModal } from './RecurringModal';
 import { Modal } from './Modal';
 import { EyebrowBadge } from './EyebrowBadge';
 import { EmptyState } from './EmptyState';
@@ -296,6 +297,7 @@ export function SprintSettingsModal({ sprints, tasks, onClose, onSave, onCreate,
   const canManage = can('sprints.manage');
 
   const [pendingClose, setPendingClose] = useState<SprintConfig | null>(null);
+  const [recurringOpen, setRecurringOpen] = useState<boolean>(false);
   const [rollover, setRollover] = useState<string>('Backlog');
   const [pendingRollover, setPendingRollover] = useState<SprintConfig | null>(null);
   const [rolloverTarget, setRolloverTarget] = useState<string>('');
@@ -391,6 +393,7 @@ export function SprintSettingsModal({ sprints, tasks, onClose, onSave, onCreate,
       }
       after={
         <>
+          {recurringOpen && <RecurringModal onClose={() => setRecurringOpen(false)} />}
           <ConfirmDialog
             open={pendingRollover !== null}
             title={pendingRollover ? `Move unfinished to ${pendingRolloverTargetName}?` : 'Move unfinished?'}
@@ -450,6 +453,21 @@ export function SprintSettingsModal({ sprints, tasks, onClose, onSave, onCreate,
         </div>
       )}
       {canManage && <CreateSprintForm sprints={sprints} onCreate={onCreate} />}
+      <div className="rounded-2xl bg-violet-500/[0.07] dark:bg-violet-500/10 border border-violet-400/25 p-4 flex items-center justify-between gap-3 flex-wrap">
+        <div className="min-w-0">
+          <p className="text-sm font-semibold text-violet-800 dark:text-violet-200">Recurring tasks</p>
+          <p className="text-[11px] text-slate-600 dark:text-slate-400">
+            Weekly, biweekly, or monthly templates that spawn into the active sprint.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => setRecurringOpen(true)}
+          className="px-4 py-2 rounded-full text-xs font-semibold text-violet-700 dark:text-violet-300 hover:bg-violet-500/10 border border-violet-400/25 pointer-coarse:min-h-[44px]"
+        >
+          Manage templates
+        </button>
+      </div>
       {sprints.length === 0 ? (
         <EmptyState as="div">No sprints configured yet.</EmptyState>
       ) : (

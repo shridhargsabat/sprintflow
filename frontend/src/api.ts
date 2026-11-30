@@ -1,4 +1,4 @@
-import type { BoardImport, FlowStats, SprintConfig, SprintPatch, SprintReport, SprintStatus, Task, TaskActivityEntry, TaskComment, TaskLink, TaskLinkKind, TaskPayload, TaskStatus, TeamMember } from './types';
+import type { BoardImport, FlowStats, SprintConfig, SprintPatch, SprintReport, SprintStatus, SprintTimeTotals, Task, TaskActivityEntry, TaskComment, TaskLink, TaskLinkKind, TaskPRLink, TaskPayload, TaskStatus, TeamMember, TimeEntry } from './types';
 
 export type { SprintStatus };
 
@@ -265,6 +265,18 @@ export const api = {
     request<TaskComment[]>(`/tasks/${encodeURIComponent(id)}/comments`),
   postTaskComment: (id: string, body: string): Promise<TaskComment> =>
     request<TaskComment>(`/tasks/${encodeURIComponent(id)}/comments`, { method: 'POST', body: JSON.stringify({ body }) }),
+  getTaskTime: (id: string): Promise<TimeEntry[]> =>
+    request<TimeEntry[]>(`/tasks/${encodeURIComponent(id)}/time`),
+  logTaskTime: (id: string, minutes: number, note: string): Promise<TimeEntry> =>
+    request<TimeEntry>(`/tasks/${encodeURIComponent(id)}/time`, { method: 'POST', body: JSON.stringify({ minutes, note }) }),
+  deleteTaskTime: (id: string, entryId: number): Promise<{ deleted: number }> =>
+    request<{ deleted: number }>(`/tasks/${encodeURIComponent(id)}/time/${entryId}`, { method: 'DELETE' }),
+  getTaskPRs: (id: string): Promise<TaskPRLink[]> =>
+    request<TaskPRLink[]>(`/tasks/${encodeURIComponent(id)}/prs`),
+  addTaskPR: (id: string, repo: string, number: number): Promise<TaskPRLink> =>
+    request<TaskPRLink>(`/tasks/${encodeURIComponent(id)}/prs`, { method: 'POST', body: JSON.stringify({ repo, number }) }),
+  removeTaskPR: (id: string, repo: string, number: number): Promise<{ removed: boolean }> =>
+    request<{ removed: boolean }>(`/tasks/${encodeURIComponent(id)}/prs?repo=${encodeURIComponent(repo)}&number=${number}`, { method: 'DELETE' }),
 
   getTeam: (): Promise<TeamMember[]> => request<TeamMember[]>('/team'),
   addMember: (payload: MemberPayload): Promise<TeamMember> =>
@@ -297,6 +309,8 @@ export const api = {
     }),
   getSprintReport: (id: string): Promise<SprintReport> =>
     request<SprintReport>(`/sprints/${encodeURIComponent(id)}/report`),
+  getSprintTimeTotals: (id: string): Promise<SprintTimeTotals> =>
+    request<SprintTimeTotals>(`/sprints/${encodeURIComponent(id)}/time-totals`),
   getFlowStats: (sprint?: string): Promise<FlowStats> =>
     request<FlowStats>(sprint ? `/stats/flow?sprint=${encodeURIComponent(sprint)}` : '/stats/flow'),
 

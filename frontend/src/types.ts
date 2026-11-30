@@ -62,6 +62,13 @@ export interface TaskLink {
   kind: TaskLinkKind;
 }
 
+export interface TaskPRLink {
+  task_id: string;
+  repo: string;
+  number: number;
+  url: string;
+}
+
 export interface BoardLink {
   from: string;
   to: string;
@@ -155,6 +162,29 @@ export interface TaskComment {
   authorEmail: string;
   body: string;
   createdAt: string;
+}
+
+export interface TimeEntry {
+  id: number;
+  taskId: string;
+  userId: number;
+  user: string;
+  userEmail: string;
+  minutes: number;
+  note: string;
+  loggedAt: string;
+}
+
+export interface SprintTimeTaskTotal {
+  taskId: string;
+  minutes: number;
+  entries: number;
+}
+
+export interface SprintTimeTotals {
+  sprint: string;
+  totalMinutes: number;
+  tasks: SprintTimeTaskTotal[];
 }
 
 /** One task row inside a sprint report section (current tasks). */
