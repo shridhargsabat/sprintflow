@@ -1,4 +1,4 @@
-import type { BoardImport, SprintConfig, SprintPatch, SprintReport, SprintStatus, Task, TaskActivityEntry, TaskLink, TaskLinkKind, TaskPayload, TaskStatus, TeamMember } from './types';
+import type { BoardImport, SprintConfig, SprintPatch, SprintReport, SprintStatus, Task, TaskActivityEntry, TaskComment, TaskLink, TaskLinkKind, TaskPayload, TaskStatus, TeamMember } from './types';
 
 export type { SprintStatus };
 
@@ -252,6 +252,10 @@ export const api = {
     request<{ removed: boolean }>(`/tasks/${encodeURIComponent(id)}/links/${encodeURIComponent(linkedId)}?kind=${kind}`, { method: 'DELETE' }),
   getTaskActivity: (id: string): Promise<TaskActivityEntry[]> =>
     request<TaskActivityEntry[]>(`/tasks/${encodeURIComponent(id)}/activity`),
+  getTaskComments: (id: string): Promise<TaskComment[]> =>
+    request<TaskComment[]>(`/tasks/${encodeURIComponent(id)}/comments`),
+  postTaskComment: (id: string, body: string): Promise<TaskComment> =>
+    request<TaskComment>(`/tasks/${encodeURIComponent(id)}/comments`, { method: 'POST', body: JSON.stringify({ body }) }),
 
   getTeam: (): Promise<TeamMember[]> => request<TeamMember[]>('/team'),
   addMember: (payload: MemberPayload): Promise<TeamMember> =>

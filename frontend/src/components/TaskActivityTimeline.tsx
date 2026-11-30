@@ -69,6 +69,7 @@ function entrySentence(entry: TaskActivityEntry, sprints: SprintConfig[]): strin
   const actor = entry.actor && entry.actor.trim() !== '' ? entry.actor : 'Someone';
   if (entry.action === 'created') return `${actor} created this task`;
   if (entry.action === 'deleted') return `${actor} deleted this task`;
+  if (entry.action === 'commented') return `${actor} commented`;
   if (entry.action === 'rollover') {
     const from = valueDisplay('sprint', entry.oldValue, sprints);
     const to = valueDisplay('sprint', entry.newValue, sprints);
