@@ -648,7 +648,9 @@ def test_user_directory_shape_sorted_by_name(client):
     assert {second["email"], "admin@sprintflow.local"} <= {e["email"] for e in entries}
 
 
-def test_user_directory_open_to_viewer_but_closed_anon(client, anon_client):
+def test_user_directory_requires_team_view_but_closed_anon(client, anon_client):
+    # HG-15: viewers (no team.view) get 403 like GET /team; their pickers
+    # fail soft to member-only. Unauthenticated callers still get 401.
     viewer = _ensure_user(
         client, "dirviewer@sprintflow.local", "Dir Viewer", "Dirview123!", "viewer"
     )
@@ -662,8 +664,7 @@ def test_user_directory_open_to_viewer_but_closed_anon(client, anon_client):
     resp = anon_client.get(
         "/api/users/directory", headers={"Authorization": f"Bearer {token}"}
     )
-    assert resp.status_code == 200
-    assert isinstance(resp.json(), list)
+    assert resp.status_code == 403
     assert anon_client.get("/api/users/directory").status_code == 401
 
 

@@ -4,7 +4,7 @@ from __future__ import annotations
 from typing import Any, Dict
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 import auth
 import ratelimit
@@ -64,14 +64,17 @@ def me(user: Dict[str, Any] = Depends(auth.get_current_user)) -> Dict[str, Any]:
 class CreateUserPayload(BaseModel):
     email: str
     name: str
-    password: str
+    # HG-14: bcrypt caps at 72 bytes; over-long passwords previously echoed
+    # bcrypt internals as the 400 detail. max_length fails cleanly (422,
+    # generic message) before hashing is ever attempted.
+    password: str = Field(..., max_length=72)
     role: str
 
 
 class UpdateUserPayload(BaseModel):
     email: str | None = None
     name: str | None = None
-    password: str | None = None
+    password: str | None = Field(default=None, max_length=72)
     role: str | None = None
 
 

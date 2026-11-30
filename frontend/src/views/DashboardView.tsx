@@ -145,12 +145,11 @@ export default function DashboardView({
       }
       return { badge, dates, title: `${matched.name} Delivery`, sub: 'Sprint overview · Synced with SQLite backend' };
     }
-    if (sprintFilter === 'Sprint 14') {
-      return { badge: 'Sprint 14 · Active', dates: 'Nov 23 – Dec 10, 2026', title: 'Core Platform v2.4 Delivery', sub: '10 working days remaining · Synced with SQLite backend' };
-    }
-    if (sprintFilter === 'Sprint 15') {
-      return { badge: 'Sprint 15 · Planned', dates: 'Dec 11 – Dec 30, 2026', title: 'Scale & Reliability Hardening', sub: 'Starts in 11 working days · Backlog grooming & capacity planning' };
-    }
+    // Dead-code sweep (HG batch 3): the stale hardcoded 'Sprint 14/15'
+    // fallback branches lived here. Sprint ids are immutable and sprints
+    // are never deleted, so with a loaded list the matched branch above
+    // always hits; in empty-list failure states the hardcoded "Active"
+    // copy was misleading. The generic fallback below covers those.
     if (sprintFilter === 'Backlog') {
       return { badge: 'Product Backlog', dates: 'Unscheduled Queue', title: 'Upcoming Engineering Backlog', sub: 'Prioritized work ready to pull into upcoming sprints' };
     }

@@ -538,6 +538,12 @@ def validate_tags(
         tags = ["Frontend"]
     if not isinstance(tags, list):
         raise HTTPException(status_code=400, detail=f"Invalid tags: {tags!r} (expected a list)")
+    # HG-17: cap BEFORE the per-entry SELECT loop (the loop itself is the DoS).
+    if len(tags) > MAX_TASK_TAGS:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Too many tags: max {MAX_TASK_TAGS} per task (got {len(tags)})",
+        )
     canonical: List[str] = []
     seen = set()
     for tag in tags:
@@ -729,6 +735,10 @@ def reset_db(db_path: Optional[str] = None) -> None:
 
 
 MAX_ASSIGNEES = 10
+
+# HG-17: max tags per task. Uncapped lists meant thousands of validating
+# SELECTs per request (validate_tags does one SELECT per entry).
+MAX_TASK_TAGS = 20
 
 # L14: max task ids per assignee-lookup query (well under SQLite's 32766
 # default bind-variable limit).
@@ -1048,12 +1058,6 @@ def _migrate_sprint_status(conn: sqlite3.Connection) -> None:
 def slugify_sprint_id(name: str) -> str:
     """Slugify a sprint name into a URL-safe sprint id (same rules as tags)."""
     return re.sub(r"[^a-z0-9]+", "-", name.strip().lower()).strip("-") or "sprint"
-
-
-def get_sprint(sprint_id: str, db_path: Optional[str] = None) -> Optional[Dict[str, Any]]:
-    with get_conn(db_path) as conn:
-        row = conn.execute("SELECT * FROM sprints WHERE id = ?", (sprint_id,)).fetchone()
-        return row_to_sprint(row) if row is not None else None
 
 
 def create_sprint(
@@ -1516,6 +1520,54 @@ def list_user_directory(db_path: Optional[str] = None) -> List[Dict[str, Any]]:
         return [dict(r) for r in rows]
 
 
+def parse_user_id(raw: Any) -> Optional[int]:
+    """Coerce a candidate user id to int, or None when not a plain integer.
+
+    HG-13: accepts ints and integer strings ("3" still converts); rejects
+    bools, floats (even integral ones — ids must be JSON integers, never
+    silently truncated via int()), decimal strings ("2.5"), and every
+    other type. Callers decide the failure mode (400 on the task
+    endpoints, warn+skip on import).
+    """
+    if isinstance(raw, bool):
+        return None
+    if isinstance(raw, int):
+        return raw
+    if isinstance(raw, float):
+        return None
+    if isinstance(raw, str):
+        if re.fullmatch(r"\s*[+-]?\d+\s*", raw):
+            try:
+                return int(raw)
+            except ValueError:
+                return None
+        return None
+    return None
+
+
+def is_numeric_non_integer(raw: Any) -> bool:
+    """True for floats and decimal-looking strings ("2.5", "2e3", "3.0").
+
+    HG-13: distinguishes malformed-but-numeric ids (400 "Invalid assignee
+    user id") from pure garbage like "abc" (keeps the long-standing
+    400 "Unknown assignee user id").
+    """
+    if isinstance(raw, bool):
+        return False
+    if isinstance(raw, float):
+        return True
+    if isinstance(raw, str):
+        s = raw.strip()
+        if not s or re.fullmatch(r"[+-]?\d+", s):
+            return False
+        try:
+            float(s)
+            return True
+        except ValueError:
+            return False
+    return False
+
+
 def validate_assignees(
     conn: sqlite3.Connection, assignees: Optional[List[Any]]
 ) -> List[tuple]:
@@ -1558,9 +1610,15 @@ def validate_assignees(
                     status_code=400,
                     detail=f"Invalid assignee user id: {raw_id!r} (boolean is not a user id)",
                 )
-            try:
-                user_id = int(raw_id)  # type: ignore[arg-type]
-            except (TypeError, ValueError):
+            # HG-13: floats / decimal strings must never truncate via int()
+            # (2.5 silently became user 2); they are malformed, not unknown.
+            if is_numeric_non_integer(raw_id):
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"Invalid assignee user id: {raw_id!r} (expected an integer)",
+                )
+            user_id = parse_user_id(raw_id)
+            if user_id is None:
                 raise HTTPException(
                     status_code=400, detail=f"Unknown assignee user id: {raw_id!r}"
                 )

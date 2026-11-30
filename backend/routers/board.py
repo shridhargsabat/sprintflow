@@ -131,10 +131,10 @@ def import_board(
                     f"userId {uid!r}"
                 ),
             )
-        try:
-            uid_int: Optional[int] = int(uid)  # type: ignore[arg-type]
-        except (TypeError, ValueError):
-            uid_int = None
+        # HG-13: strict coercion — floats/decimals ("2.5") fall into the
+        # lenient unknown-id path (warning + NULL) instead of silently
+        # truncating to the wrong user via int().
+        uid_int: Optional[int] = db.parse_user_id(uid)
         user = auth.get_user_by_id(uid_int) if uid_int is not None else None
         if user is None:
             linked = m.get("linkedUser")
@@ -341,6 +341,11 @@ def _validate_import_task_row(t: Any, index: int, seen_ids: set) -> List[str]:
     legacy = t.get("assigneeUserId")
     if isinstance(legacy, bool):
         errs.append(f"{prefix}.assigneeUserId: boolean is not a user id")
+    # HG-17 (mirror POST /api/tasks): more than MAX_TASK_TAGS is a 400.
+    if isinstance(tags_value, list) and len(tags_value) > db.MAX_TASK_TAGS:
+        errs.append(
+            f"{prefix}.tags: too many tags: max {db.MAX_TASK_TAGS} per task"
+        )
     return errs
 
 
@@ -440,10 +445,10 @@ def _resolve_import_assignees(
                         f"user assignee id {ref!r}"
                     ),
                 )
-            try:
-                user_id: Optional[int] = int(ref)  # type: ignore[arg-type]
-            except (TypeError, ValueError):
-                user_id = None
+            # HG-13: strict coercion — floats/decimals fall into the lenient
+            # unknown-id path (warning + skip) instead of silently truncating
+            # to the wrong user via int().
+            user_id: Optional[int] = db.parse_user_id(ref)
             if user_id is None or (
                 conn.execute(
                     "SELECT 1 FROM users WHERE id = ?", (user_id,)

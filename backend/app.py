@@ -1,8 +1,9 @@
 """FastAPI backend for SprintFlow with SQLite persistence."""
 from __future__ import annotations
 
+import os
 from contextlib import asynccontextmanager
-from typing import AsyncIterator
+from typing import AsyncIterator, List
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -84,9 +85,29 @@ class ImportBodyLimitMiddleware:
 # Added first = runs innermost, so CORS still wraps the 413 responses.
 app.add_middleware(ImportBodyLimitMiddleware)
 
+
+def _cors_allow_origins() -> List[str]:
+    """HG-21: explicit CORS allow-list (was allow_origins=['*'] + credentials,
+    which made Starlette echo back ANY Origin as trusted).
+
+    Override with SPRINTFLOW_CORS_ORIGINS="https://a,https://b". The default
+    covers the two known hosts (team prod + public demo) plus local Vite
+    dev; same-origin traffic via the nginx /api/ proxy needs no CORS entry.
+    """
+    raw = os.environ.get("SPRINTFLOW_CORS_ORIGINS")
+    if raw is not None and raw.strip():
+        return [o.strip() for o in raw.split(",") if o.strip()]
+    return [
+        "https://sprintflow.ai-automation-hub.tech",
+        "https://demo-sprintflow.ai-automation-hub.tech",
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+    ]
+
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173", "*"],
+    allow_origins=_cors_allow_origins(),
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
