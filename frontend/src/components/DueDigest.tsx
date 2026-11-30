@@ -25,7 +25,7 @@ function diffDaysFromToday(iso: string): number | null {
 }
 
 function sortMineFirst(list: Task[], isMine: (t: Task) => boolean): Task[] {
-  return list.slice().sort((a, b) => {
+  return list.toSorted((a, b) => {
     const mine = Number(isMine(b)) - Number(isMine(a));
     if (mine !== 0) return mine;
     return (a.dueDate || '9999').localeCompare(b.dueDate || '9999');
