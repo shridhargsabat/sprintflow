@@ -1,4 +1,4 @@
-import { Suspense, lazy, useMemo, useState } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertCircle } from 'lucide-react';
 import { PRIORITY_META } from './constants';
 import { api } from './api';
@@ -27,6 +27,13 @@ export default function BoardApp() {
   // history entries so back/forward walks views. Unknown hash -> dashboard.
   const [activeView, setActiveView] = useHashRoute();
   const [sprintFilter, setSprintFilter] = useState<string>('Sprint 14');
+  // Tracks explicit user picks so the one-time default adoption below never
+  // yanks the filter away from a sprint the user deliberately chose.
+  const sprintTouched = useRef(false);
+  const handleSprintFilterChange = (value: string): void => {
+    sprintTouched.current = true;
+    setSprintFilter(value);
+  };
   const [priorityFilter, setPriorityFilter] = useState<PriorityFilter>('all');
   const [assigneeFilter, setAssigneeFilter] = useState<string>('all');
   const [tagFilter, setTagFilter] = useState<string[]>([]);
@@ -68,7 +75,17 @@ export default function BoardApp() {
   );
   const defaultSprintFilter = activeSprint ? activeSprint.id : 'Sprint 14';
 
+  // Adopt the lifecycle-aware default once the sprints list loads: a fresh
+  // visit lands on the active sprint instead of the stale 'Sprint 14'
+  // initial id. Skipped after any explicit user pick (see sprintTouched).
+  useEffect(() => {
+    if (!sprintTouched.current && board.sprints.length > 0 && sprintFilter !== defaultSprintFilter) {
+      setSprintFilter(defaultSprintFilter);
+    }
+  }, [board.sprints, defaultSprintFilter, sprintFilter]);
+
   const clearFilters = (): void => {
+    sprintTouched.current = true;
     setSprintFilter(defaultSprintFilter);
     setPriorityFilter('all');
     setAssigneeFilter('all');
@@ -218,7 +235,7 @@ export default function BoardApp() {
         {activeView !== 'reports' && (
         <FilterBar
           sprintFilter={sprintFilter}
-          onSprintFilterChange={setSprintFilter}
+          onSprintFilterChange={handleSprintFilterChange}
           sprints={board.sprints}
           searchQuery={searchQuery}
           onSearchQueryChange={setSearchQuery}
