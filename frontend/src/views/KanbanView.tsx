@@ -7,6 +7,7 @@ import TagPills from '../components/TagPills';
 import type { Task, TaskStatus, TeamMember } from '../types';
 import { GLASS_PILL, PRIORITY_META, STATUS_COLUMNS } from '../constants';
 import { getDueMeta } from '../utils/format';
+import { dropPositionFromEvent, rankNeighbors, rankSort, type DropPosition } from '../utils/rank';
 
 interface KanbanViewProps {
   tasks: Task[];
@@ -14,11 +15,19 @@ interface KanbanViewProps {
   onOpenTask: (task: Task | null, defaultStatus: TaskStatus) => void;
   onOpenDetails: (task: Task) => void;
   onMoveTaskStatus: (taskId: string, status: TaskStatus) => void;
+  onReorderTask: (taskId: string, beforeId: string | null, afterId: string | null) => void;
 }
 
-export default function KanbanView({ tasks, onOpenTask, onOpenDetails, onMoveTaskStatus }: KanbanViewProps) {
+export default function KanbanView({ tasks, onOpenTask, onOpenDetails, onMoveTaskStatus, onReorderTask }: KanbanViewProps) {
   const [draggedTaskId, setDraggedTaskId] = useState<string | null>(null);
   const [dragOverCol, setDragOverCol] = useState<string | null>(null);
+  const [dropTarget, setDropTarget] = useState<{ cardId: string; pos: DropPosition } | null>(null);
+
+  const resetDrag = (): void => {
+    setDraggedTaskId(null);
+    setDragOverCol(null);
+    setDropTarget(null);
+  };
 
   const totalPts = tasks.reduce((s, t) => s + Number(t.points || 0), 0);
 
@@ -36,9 +45,10 @@ export default function KanbanView({ tasks, onOpenTask, onOpenDetails, onMoveTas
 
       <div className="lg-enter grid grid-cols-1 md:grid-cols-2 xl:grid-cols-5 gap-4 items-start">
         {STATUS_COLUMNS.map((col, colIdx) => {
+          // Manual-rank order within the column (unranked last, stable).
           const colTasks = tasks
             .filter(t => t.status === col.id)
-            .sort((a, b) => PRIORITY_META[b.priority].weight - PRIORITY_META[a.priority].weight);
+            .sort(rankSort);
           const colPts = colTasks.reduce((s, t) => s + Number(t.points || 0), 0);
 
           return (
@@ -49,9 +59,15 @@ export default function KanbanView({ tasks, onOpenTask, onOpenDetails, onMoveTas
               onDrop={e => {
                 e.preventDefault();
                 const id = draggedTaskId || e.dataTransfer.getData('text/plain');
-                setDragOverCol(null);
-                setDraggedTaskId(null);
-                if (id) onMoveTaskStatus(id, col.id);
+                const mover = tasks.find(t => t.id === id);
+                resetDrag();
+                if (!id) return;
+                if (mover && mover.status === col.id) {
+                  // Same-column background drop = move to end of own bucket.
+                  onReorderTask(id, null, null);
+                } else if (id) {
+                  onMoveTaskStatus(id, col.id);
+                }
               }}
               style={{ animationDelay: `${colIdx * 60}ms` }} className={`lg-enter rounded-[28px] p-3.5 flex flex-col gap-3 min-h-0 md:min-h-[280px] transition-all duration-300 backdrop-blur-2xl backdrop-saturate-150 ${
                 dragOverCol === col.id
@@ -88,12 +104,37 @@ export default function KanbanView({ tasks, onOpenTask, onOpenDetails, onMoveTas
                   const names = assigneeNames(t.assignees);
                   const subtasks = t.subtasks ?? [];
                   const doneSubtasks = subtasks.filter(s => s.status === 'done').length;
+                  const indicator = dropTarget && dropTarget.cardId === t.id && draggedTaskId !== t.id ? dropTarget.pos : null;
                   return (
+                    <div key={t.id}>
+                    {indicator === 'before' && <div className="h-1.5 mb-2 rounded-full bg-blue-500/70" />}
                     <div
-                      key={t.id}
                       draggable
                       onDragStart={e => { setDraggedTaskId(t.id); e.dataTransfer.setData('text/plain', t.id); }}
-                      onDragEnd={() => { setDraggedTaskId(null); setDragOverCol(null); }}
+                      onDragEnd={resetDrag}
+                      onDragOver={e => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        setDragOverCol(col.id);
+                        const rect = e.currentTarget.getBoundingClientRect();
+                        setDropTarget({ cardId: t.id, pos: dropPositionFromEvent(e, rect) });
+                      }}
+                      onDrop={e => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        const id = draggedTaskId || e.dataTransfer.getData('text/plain');
+                        const mover = tasks.find(x => x.id === id);
+                        const rect = e.currentTarget.getBoundingClientRect();
+                        const pos = dropPositionFromEvent(e, rect);
+                        resetDrag();
+                        if (!id || !mover || id === t.id) return;
+                        if (mover.status !== col.id) {
+                          onMoveTaskStatus(id, col.id);
+                          return;
+                        }
+                        const { beforeId, afterId } = rankNeighbors(colTasks, mover, t.id, pos);
+                        onReorderTask(id, beforeId, afterId);
+                      }}
                       className={`group rounded-[22px] p-3.5 bg-white/70 dark:bg-white/[0.08] backdrop-blur-xl border border-white/85 dark:border-white/[0.14] shadow-sm hover:-translate-y-0.5 cursor-grab active:cursor-grabbing transition-all ${draggedTaskId === t.id ? 'opacity-45 scale-95' : ''}`}
                     >
                       <div className="flex items-center justify-between gap-2 mb-2">
@@ -125,6 +166,8 @@ export default function KanbanView({ tasks, onOpenTask, onOpenDetails, onMoveTas
                           className="inline-flex w-full items-center justify-between gap-2 rounded-full px-2.5 py-1 text-[10px] font-medium bg-white/60 dark:bg-white/10 border border-white/80 dark:border-white/15"
                         />
                       </div>
+                    </div>
+                    {indicator === 'after' && <div className="h-1.5 mt-2 rounded-full bg-blue-500/70" />}
                     </div>
                   );
                 })}

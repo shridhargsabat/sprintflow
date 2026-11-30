@@ -219,6 +219,13 @@ export interface TasksPageParams {
   offset?: number;
 }
 
+/** Payload for PATCH /tasks/{id}/rank (manual drag-to-reorder). */
+export interface RankTaskPayload {
+  before_id?: string | null;
+  after_id?: string | null;
+  status?: TaskStatus;
+  sprint?: string;
+}
 /** L4: DELETE /api/team/{id} reports what actually happened to the tasks. */
 export interface DeleteMemberResponse {
   deleted: string;
@@ -244,6 +251,8 @@ export const api = {
     request<Task>(`/tasks/${encodeURIComponent(id)}/status`, { method: 'PATCH', body: JSON.stringify({ status }) }),
   promoteTask: (id: string): Promise<Task> =>
     request<Task>(`/tasks/${encodeURIComponent(id)}/promote`, { method: 'POST' }),
+  rankTask: (id: string, payload: RankTaskPayload): Promise<Task> =>
+    request<Task>(`/tasks/${encodeURIComponent(id)}/rank`, { method: 'PATCH', body: JSON.stringify(payload) }),
   deleteTask: (id: string): Promise<{ deleted: string }> =>
     request<{ deleted: string }>(`/tasks/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   addTaskLink: (id: string, linked_task_id: string, kind: TaskLinkKind): Promise<TaskLink> =>

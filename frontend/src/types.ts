@@ -40,6 +40,8 @@ export interface Task {
   sprint: string;
   points: number;
   tags: string[];
+  /** Manual rank within the sprint-plus-status bucket (null = never ranked). */
+  rank: number | null;
   parent: TaskLinkSummary | null;
   subtasks: TaskLinkSummary[];
   related: TaskLinkSummary[];

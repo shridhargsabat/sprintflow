@@ -123,6 +123,8 @@ def test_import_round_trip_and_reset_restores_seeds(client):
         expected["parent"] = None
         expected["subtasks"] = []
         expected["related"] = []
+        # Imported rows are never ranked (NULL falls back to rowid order).
+        expected["rank"] = None
         expected_tasks.append(expected)
     assert got_tasks == expected_tasks
 

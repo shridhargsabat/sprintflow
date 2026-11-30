@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 
 import auth
 import db
-from models import StatusUpdatePayload, TaskLinkPayload, TaskPayload
+from models import RankUpdatePayload, StatusUpdatePayload, TaskLinkPayload, TaskPayload
 
 router = APIRouter(prefix="/api")
 
@@ -115,11 +115,17 @@ def _insert_task(
     for _ in range(CREATE_ID_MAX_ATTEMPTS):
         task_id = db.next_task_id(conn)
         try:
+            # Manual rank: per-bucket MAX(rank)+1 (NULL-safe), so new tasks
+            # append at the end of their sprint-plus-status bucket.
+            bucket_sprint = (
+                sprint_override if sprint_override is not None else payload.sprint
+            )
+            rank = db.next_rank_in_bucket(conn, bucket_sprint, payload.status)
             conn.execute(
                 """
                 INSERT INTO tasks
-                    (id, title, description, due_date, status, priority, sprint, points)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                    (id, title, description, due_date, status, priority, sprint, points, rank)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     task_id,
@@ -130,6 +136,7 @@ def _insert_task(
                     payload.priority,
                     sprint_override if sprint_override is not None else payload.sprint,
                     payload.points,
+                    rank,
                 ),
             )
         except sqlite3.IntegrityError:
@@ -248,6 +255,64 @@ def update_task_status(
                 "field": "sprint",
                 "old_value": old_sprint,
                 "new_value": next_sprint,
+            }
+        )
+    db.log_activity_many(entries)
+    return updated
+
+
+@router.patch("/tasks/{task_id}/rank")
+def update_task_rank(
+    task_id: str,
+    payload: RankUpdatePayload,
+    user: Dict[str, Any] = Depends(auth.require_permissions("tasks.edit")),
+) -> Dict[str, Any]:
+    """Manual-rank move: fractional re-rank between before_id/after_id.
+
+    Both null moves to the end of the target bucket; rank is scoped per
+    sprint-plus-status bucket, so a cross-bucket move (explicit
+    status/sprint or a neighbor from another bucket) re-ranks the task
+    into the target bucket. Unknown ids are 404, contradictory
+    neighbors 422 (raised by db.move_task_rank).
+    """
+    with db.get_conn() as conn:
+        existing = conn.execute(
+            "SELECT status, sprint FROM tasks WHERE id = ?", (task_id,)
+        ).fetchone()
+        if existing is None:
+            raise HTTPException(status_code=404, detail="Task not found")
+        old_status, old_sprint = existing["status"], existing["sprint"]
+        updated = db.move_task_rank(
+            conn,
+            task_id,
+            before_id=payload.before_id,
+            after_id=payload.after_id,
+            status=payload.status,
+            sprint=payload.sprint,
+        )
+    # Pure rank moves stay out of the trail (positional noise); a bucket
+    # change logs the same status/sprint entries as the status endpoint.
+    entries: List[Dict[str, Any]] = []
+    if old_status != updated["status"]:
+        entries.append(
+            {
+                "task_id": task_id,
+                "actor": user,
+                "action": db.ACTIVITY_ACTION_UPDATED,
+                "field": "status",
+                "old_value": old_status,
+                "new_value": updated["status"],
+            }
+        )
+    if old_sprint != updated["sprint"]:
+        entries.append(
+            {
+                "task_id": task_id,
+                "actor": user,
+                "action": db.ACTIVITY_ACTION_UPDATED,
+                "field": "sprint",
+                "old_value": old_sprint,
+                "new_value": updated["sprint"],
             }
         )
     db.log_activity_many(entries)

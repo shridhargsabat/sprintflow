@@ -192,6 +192,13 @@ def init_db(db_path: Optional[str] = None) -> None:
         cols = [r[1] for r in conn.execute("PRAGMA table_info(team_members)").fetchall()]
         if "user_id" not in cols:
             conn.execute("ALTER TABLE team_members ADD COLUMN user_id INTEGER NULL REFERENCES users(id) ON DELETE SET NULL")
+        # Manual ranking (additive only): tasks.rank REAL NULL. Runs BEFORE
+        # the tag/assignee migrations so a legacy table rebuild (which
+        # recreates tasks from TASKS_TABLE_DDL) keeps the new column, and
+        # NULL ranks are never backfilled — reads order NULLS LAST + rowid.
+        task_cols = [r[1] for r in conn.execute("PRAGMA table_info(tasks)").fetchall()]
+        if "rank" not in task_cols:
+            conn.execute("ALTER TABLE tasks ADD COLUMN rank REAL NULL")
         # Multi-tag migration (idempotent, PRAGMA-guarded): legacy tasks.tag
         # values are backfilled into task_tags, then the column is dropped.
         # Runs BEFORE the assignee migration: the assignee table-rebuild
@@ -323,6 +330,7 @@ TASKS_TABLE_DDL = """
             CHECK(priority IN ('critical', 'high', 'medium', 'low')),
         sprint TEXT NOT NULL DEFAULT 'Sprint 14',
         points INTEGER NOT NULL DEFAULT 3,
+        rank REAL NULL,
         created_at TEXT NOT NULL DEFAULT (datetime('now')),
         updated_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
@@ -330,7 +338,7 @@ TASKS_TABLE_DDL = """
 
 TASKS_CORE_COLUMNS = [
     "id", "title", "description", "due_date", "status", "priority",
-    "sprint", "points", "created_at", "updated_at",
+    "sprint", "points", "rank", "created_at", "updated_at",
 ]
 
 TASK_ACTIVITY_DDL = """
@@ -862,6 +870,9 @@ def row_to_task(
         "sprint": row["sprint"],
         "points": row["points"],
         "tags": list(tags) if tags else [],
+        # Manual rank (None for never-ranked rows; "rank" key guarded for
+        # pre-migration SELECT shapes — init_db always adds the column).
+        "rank": row["rank"] if "rank" in row.keys() else None,
     }
     task["parent"] = links["parent"] if links else None
     task["subtasks"] = list(links["subtasks"]) if links else []
@@ -975,6 +986,150 @@ def next_task_id(conn: sqlite3.Connection) -> str:
         except (IndexError, ValueError):
             continue
     return f"DEV-{max_num + 1}"
+
+
+def next_rank_in_bucket(conn: sqlite3.Connection, sprint: str, status: str) -> float:
+    """Next manual rank for a new task: per-bucket MAX(rank)+1, NULL-safe.
+
+    Rank is scoped to the sprint-plus-status bucket; an empty or fully
+    unranked bucket starts at 1.0.
+    """
+    row = conn.execute(
+        'SELECT MAX("rank") AS m FROM tasks WHERE sprint = ? AND status = ?',
+        (sprint, status),
+    ).fetchone()
+    top = row["m"] if row is not None else None
+    return float(top) + 1.0 if top is not None else 1.0
+
+
+def move_task_rank(
+    conn: sqlite3.Connection,
+    task_id: str,
+    before_id: Optional[str] = None,
+    after_id: Optional[str] = None,
+    status: Optional[str] = None,
+    sprint: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Move a task to a manual-rank position (fractional ranking).
+
+    before_id/after_id are neighbor ids in the target bucket; both null
+    moves to the end of the bucket. The target bucket is the explicit
+    status/sprint when given, else the neighbors' shared bucket (adopted —
+    a cross-bucket move re-ranks the task into the target bucket), else
+    the mover's own bucket. Unknown task/neighbor ids are 404;
+    contradictory neighbors (self-refs, duplicates, reversed order, or
+    neighbors outside the explicit target bucket) are 422.
+
+    Only the mover's row is ever written: the new rank is the fractional
+    midpoint between the nearest ranked rows around the insertion point
+    (NULL ranks are skipped when scanning for bounds, mirroring the
+    NULLS LAST read order). Returns the refreshed task dict.
+    """
+    mover = conn.execute(
+        "SELECT id, sprint, status FROM tasks WHERE id = ?", (task_id,)
+    ).fetchone()
+    if mover is None:
+        raise HTTPException(status_code=404, detail="Task not found")
+    if before_id == task_id or after_id == task_id:
+        raise HTTPException(
+            status_code=422, detail="Cannot rank a task relative to itself"
+        )
+    if before_id is not None and before_id == after_id:
+        raise HTTPException(
+            status_code=422, detail="before_id and after_id must differ"
+        )
+
+    def _neighbor(nid: str) -> sqlite3.Row:
+        row = conn.execute(
+            'SELECT id, sprint, status, "rank" FROM tasks WHERE id = ?', (nid,)
+        ).fetchone()
+        if row is None:
+            raise HTTPException(status_code=404, detail=f"Task not found: {nid}")
+        return row
+
+    before = _neighbor(before_id) if before_id is not None else None
+    after = _neighbor(after_id) if after_id is not None else None
+
+    mover_sprint, mover_status = str(mover["sprint"]), str(mover["status"])
+    target_sprint = sprint.strip() if sprint is not None else mover_sprint
+    target_status = status if status is not None else mover_status
+    if sprint is not None and not target_sprint:
+        raise HTTPException(status_code=400, detail="Task sprint must not be blank")
+    explicit_target = status is not None or sprint is not None
+    if explicit_target:
+        for neighbor in (before, after):
+            if neighbor is not None and (
+                neighbor["sprint"] != target_sprint
+                or neighbor["status"] != target_status
+            ):
+                raise HTTPException(
+                    status_code=422,
+                    detail=f"Neighbor {neighbor['id']} is not in the target bucket",
+                )
+    else:
+        buckets = {
+            (str(n["sprint"]), str(n["status"]))
+            for n in (before, after)
+            if n is not None
+        }
+        if len(buckets) > 1:
+            raise HTTPException(
+                status_code=422,
+                detail="before_id and after_id are in different buckets",
+            )
+        if buckets:
+            target_sprint, target_status = buckets.pop()
+
+    rows = conn.execute(
+        'SELECT id, "rank" FROM tasks WHERE sprint = ? AND status = ? AND id != ? '
+        'ORDER BY "rank" NULLS LAST, rowid ASC',
+        (target_sprint, target_status, task_id),
+    ).fetchall()
+    ids = [r["id"] for r in rows]
+    if after_id is None and before_id is None:
+        index = len(ids)
+    elif after_id is not None and before_id is not None:
+        pos_after, pos_before = ids.index(after_id), ids.index(before_id)
+        if pos_after >= pos_before:
+            raise HTTPException(
+                status_code=422, detail="after_id must precede before_id"
+            )
+        index = pos_before
+    elif after_id is not None:
+        index = ids.index(after_id) + 1
+    else:
+        assert before_id is not None
+        index = ids.index(before_id)
+
+    prev_rank: Optional[float] = None
+    for row in reversed(rows[:index]):
+        if row["rank"] is not None:
+            prev_rank = float(row["rank"])
+            break
+    next_rank: Optional[float] = None
+    for row in rows[index:]:
+        if row["rank"] is not None:
+            next_rank = float(row["rank"])
+            break
+    if prev_rank is None and next_rank is None:
+        new_rank = 1.0
+    elif prev_rank is None:
+        assert next_rank is not None
+        new_rank = next_rank - 1.0
+    elif next_rank is None:
+        new_rank = prev_rank + 1.0
+    else:
+        # Degenerate equal bounds (duplicate ranks) collapse the midpoint
+        # onto the bound itself; ordering then falls back to rowid among
+        # the equals — bounded, never an error.
+        new_rank = (prev_rank + next_rank) / 2.0
+
+    conn.execute(
+        'UPDATE tasks SET "rank" = ?, sprint = ?, status = ?, '
+        "updated_at = datetime('now') WHERE id = ?",
+        (new_rank, target_sprint, target_status, task_id),
+    )
+    return fetch_task(conn, task_id)
 
 
 def sprint_end_date(start_date: str, length_days: int) -> str:
@@ -1600,11 +1755,12 @@ def list_tasks(
         params.extend([like, like, like, like])
 
     where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
-    # HG-19: bounded page (default 200, max 1000). Ordering stays
-    # updated_at DESC + rowid DESC so pages are stable across requests.
+    # HG-19: bounded page (default 200, max 1000). Manual-rank order: rank
+    # NULLS LAST (unranked legacy rows fall back to rowid), then rowid ASC
+    # so pages are stable across requests.
     lim, off = clamp_tasks_page(limit, offset)
     sql = f"""SELECT t.* FROM tasks t
-              {where} ORDER BY t.updated_at DESC, t.rowid DESC LIMIT ? OFFSET ?"""
+              {where} ORDER BY t.rank NULLS LAST, t.rowid ASC LIMIT ? OFFSET ?"""
     params.extend([lim, off])
     with get_conn(db_path) as conn:
         rows = conn.execute(sql, params).fetchall()
