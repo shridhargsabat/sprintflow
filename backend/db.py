@@ -736,6 +736,41 @@ def reset_db(db_path: Optional[str] = None) -> None:
 
 MAX_ASSIGNEES = 10
 
+# HG-19: bounded reads. The board historically fetched every task, every
+# trail entry, and every sprint-move row in one unbounded query; large
+# boards amplified each refresh into multi-MB responses. GET /api/tasks now
+# pages (?limit=&offset=, default 200 / max 1000, same array envelope).
+TASKS_DEFAULT_LIMIT = 200
+TASKS_MAX_LIMIT = 1000
+# Single-task activity trail: newest-first, newest 500 kept.
+TASK_ACTIVITY_LIMIT = 500
+# Sprint-report move scan: newest 2000 sprint-field entries per sprint.
+SPRINT_REPORT_TRAIL_LIMIT = 2000
+
+
+def clamp_tasks_page(limit: Any, offset: Any) -> tuple[int, int]:
+    """Clamp ?limit=&offset= for GET /api/tasks (HG-19).
+
+    Default limit 200, max 1000, min 1; offset floors at 0. Never raises —
+    missing/garbage/negative values degrade to safe defaults instead of
+    422s, so old clients (no params) and sloppy ones keep working.
+    """
+    try:
+        lim = int(limit) if limit is not None else TASKS_DEFAULT_LIMIT
+    except (TypeError, ValueError):
+        lim = TASKS_DEFAULT_LIMIT
+    if lim < 1:
+        lim = 1
+    elif lim > TASKS_MAX_LIMIT:
+        lim = TASKS_MAX_LIMIT
+    try:
+        off = int(offset) if offset is not None else 0
+    except (TypeError, ValueError):
+        off = 0
+    if off < 0:
+        off = 0
+    return lim, off
+
 # HG-17: max tags per task. Uncapped lists meant thousands of validating
 # SELECTs per request (validate_tags does one SELECT per entry).
 MAX_TASK_TAGS = 20
@@ -1412,12 +1447,17 @@ def get_sprint_report(
         completed_rows = [t for t in current_rows if t["status"] == "done"]
         remaining_rows = [t for t in current_rows if t["status"] != "done"]
 
+        # HG-19: bounded to the newest SPRINT_REPORT_TRAIL_LIMIT sprint-field
+        # entries. The scan fetches DESC (newest first) so the cap keeps the
+        # freshest moves, then re-sorts ascending so the latest-wins dedupe
+        # below behaves exactly as before.
         trail = conn.execute(
             "SELECT id, task_id, old_value, new_value, created_at FROM task_activity "
             "WHERE field = 'sprint' AND (old_value = ? OR new_value = ?) "
-            "ORDER BY id ASC",
-            (sprint_id, sprint_id),
+            "ORDER BY id DESC LIMIT ?",
+            (sprint_id, sprint_id, SPRINT_REPORT_TRAIL_LIMIT),
         ).fetchall()
+        trail = trail[::-1]
         # Latest matching entry per task per direction (ascending scan: later
         # entries overwrite earlier ones, so the max id wins).
         latest_out: Dict[str, sqlite3.Row] = {}
@@ -1510,6 +1550,8 @@ def list_tasks(
     assignee_id: Optional[str] = None,
     assignee_user_id: Optional[int] = None,
     search: Optional[str] = None,
+    limit: Optional[int] = None,
+    offset: Optional[int] = None,
     db_path: Optional[str] = None,
 ) -> List[Dict[str, Any]]:
     clauses: List[str] = []
@@ -1558,8 +1600,12 @@ def list_tasks(
         params.extend([like, like, like, like])
 
     where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+    # HG-19: bounded page (default 200, max 1000). Ordering stays
+    # updated_at DESC + rowid DESC so pages are stable across requests.
+    lim, off = clamp_tasks_page(limit, offset)
     sql = f"""SELECT t.* FROM tasks t
-              {where} ORDER BY t.updated_at DESC, t.rowid DESC"""
+              {where} ORDER BY t.updated_at DESC, t.rowid DESC LIMIT ? OFFSET ?"""
+    params.extend([lim, off])
     with get_conn(db_path) as conn:
         rows = conn.execute(sql, params).fetchall()
         task_ids = [r["id"] for r in rows]
@@ -2113,7 +2159,11 @@ def list_task_activity(
     task_id: str, db_path: Optional[str] = None
 ) -> List[Dict[str, Any]]:
     """A task's activity trail, newest first. Never 404s: legacy tasks and
-    unknown ids simply return [] (no fabricated backfill)."""
+    unknown ids simply return [] (no fabricated backfill).
+
+    HG-19: bounded to the newest TASK_ACTIVITY_LIMIT entries — a hot task's
+    unbounded trail previously grew every response without limit.
+    """
     with get_conn(db_path) as conn:
         conn.executescript(TASK_ACTIVITY_DDL)
         rows = conn.execute(
@@ -2123,8 +2173,9 @@ def list_task_activity(
             FROM task_activity
             WHERE task_id = ?
             ORDER BY id DESC
+            LIMIT ?
             """,
-            (task_id,),
+            (task_id, TASK_ACTIVITY_LIMIT),
         ).fetchall()
         return [
             {
