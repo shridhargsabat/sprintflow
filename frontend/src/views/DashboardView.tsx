@@ -26,6 +26,7 @@ import AssigneeCluster, { assigneeNames } from '../components/AssigneeCluster';
 import { GlassChartTooltip } from '../components/GlassChartTooltip';
 import { CumulativeFlowChart } from '../components/CumulativeFlowChart';
 import { EmptyState } from '../components/EmptyState';
+import DueDigest from '../components/DueDigest';
 import { PRIORITY_META, GLASS_PANEL, GLASS_SUBCARD, GLASS_PILL, todayISO } from '../constants';
 import { getInitials, formatShortDate, getDueMeta, addWorkingDaysISO, workingDaysBetween } from '../utils/format';
 import { resolveSprintName } from '../utils/sprint';
@@ -358,6 +359,10 @@ export default function DashboardView({
       </div>
 
       <CumulativeFlowChart sprintId={activeSprintId ?? matchedSprint?.id ?? null} darkMode={darkMode} />
+
+      <div className="lg-enter lg-delay-3 md:col-span-6 lg:col-span-12">
+        <DueDigest tasks={tasks} scopeLabel={sprintHeader.badge} team={team} onOpenDetails={onOpenDetails} />
+      </div>
 
       <div className={`lg-enter lg-delay-4 lg-card-hover md:col-span-6 lg:col-span-7 rounded-[32px] p-5 flex flex-col ${GLASS_PANEL}`}>
         <div className="flex items-center justify-between gap-2 mb-4">

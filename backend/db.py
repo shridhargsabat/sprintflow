@@ -1802,6 +1802,58 @@ def get_sprint_report(
         }
 
 
+def list_sprint_velocity(db_path: Optional[str] = None) -> List[Dict[str, Any]]:
+    """Per-sprint velocity trend (read-only derivation, no schema changes).
+
+    One entry per sprint in start_date order: id + name + date range +
+    status + committed_points + completed_points + carryover_points.
+    Committed/completed mirror get_sprint_report exactly (points currently
+    in the sprint vs done points); carryover is the unfinished points at
+    close — 0 for every open sprint. For a closed sprint it is the union
+    (deduped by task id, live points) of moved-out tasks and
+    remaining-unfinished tasks, so close-with-rollover (unfinished left),
+    close-without-rollover (unfinished dropped to backlog status in place),
+    and move-out-then-back-before-close (present in both lists) all report
+    the true unfinished-at-close points exactly once.
+
+    Deleted-after-moving tasks contribute 0 (their moved rows carry
+    points=0). Unknown sprints mid-read (reset race) are skipped, never
+    500. Statuses come from list_sprints, so the usual date-driven
+    convergence applies.
+    """
+    sprints = list_sprints(db_path=db_path)
+    out: List[Dict[str, Any]] = []
+    for sprint in sprints:
+        report = get_sprint_report(sprint["id"], db_path=db_path)
+        if report is None:
+            continue
+        committed = int(report["committed_points"] or 0)
+        completed = int(report["completed_points"] or 0)
+        carryover = 0
+        if sprint["status"] == "closed":
+            remaining_pts = {
+                t["id"]: int(t["points"] or 0)
+                for t in report["remainingUnfinished"]["tasks"]
+            }
+            carryover = sum(remaining_pts.values())
+            for moved in report["movedOut"]["tasks"]:
+                if moved["id"] not in remaining_pts:
+                    carryover += int(moved["points"] or 0)
+        out.append(
+            {
+                "id": sprint["id"],
+                "name": sprint["name"],
+                "startDate": sprint["startDate"],
+                "endDate": sprint["endDate"],
+                "status": sprint["status"],
+                "committed_points": committed,
+                "completed_points": completed,
+                "carryover_points": carryover,
+            }
+        )
+    return out
+
+
 def list_team(db_path: Optional[str] = None) -> List[Dict[str, Any]]:
     with get_conn(db_path) as conn:
         rows = conn.execute(
