@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Flag,
   CalendarClock,
@@ -19,7 +19,8 @@ import {
   CartesianGrid,
   Line
 } from 'recharts';
-import type { PriorityFilter, SprintConfig, Task, TaskPriority, TaskStatus, TeamMember } from '../types';
+import type { PriorityFilter, SprintConfig, SprintLoadEntry, SprintReport, Task, TaskPriority, TaskStatus, TeamMember } from '../types';
+import { api } from '../api';
 import GlassTooltip from '../components/GlassTooltip';
 import AssigneeCluster, { assigneeNames } from '../components/AssigneeCluster';
 import { GlassChartTooltip } from '../components/GlassChartTooltip';
@@ -89,6 +90,44 @@ export default function DashboardView({
       color: PRIORITY_META[key].color
     }));
   }, [tasks]);
+
+  // Sprint shown in the hero (same id-or-name match rule as sprintHeader).
+  // Only real sprints fetch a report — Backlog/all views keep local math.
+  const matchedSprint: SprintConfig | undefined = useMemo(
+    () => sprints.find(s => s.id === sprintFilter || s.name === sprintFilter),
+    [sprints, sprintFilter]
+  );
+
+  // Sprint report backing the commitment bar + per-member load bars. Local
+  // setState only (no parent re-render), so the tasks dep refetches on data
+  // changes without ever looping; failures fall back to local math silently.
+  const [sprintReport, setSprintReport] = useState<SprintReport | null>(null);
+  useEffect(() => {
+    if (!matchedSprint) {
+      setSprintReport(null);
+      return;
+    }
+    let cancelled = false;
+    api.getSprintReport(matchedSprint.id).then(
+      r => { if (!cancelled) setSprintReport(r); },
+      () => { if (!cancelled) setSprintReport(null); }
+    );
+    return () => { cancelled = true; };
+  }, [matchedSprint, tasks]);
+
+  const reportForView = sprintReport && matchedSprint && sprintReport.sprint.id === matchedSprint.id ? sprintReport : null;
+  const sprintLoad: SprintLoadEntry[] | null = reportForView ? reportForView.load : null;
+
+  // Commitment (completed vs committed points): prefer the sprint-wide report
+  // values — local kpis narrow under assignee/priority filters — else kpis.
+  const commitment = useMemo(() => {
+    if (reportForView) {
+      const total = reportForView.committed_points;
+      const done = reportForView.completed_points;
+      return { done, total, pct: total > 0 ? Math.round((done / total) * 100) : kpis.pct };
+    }
+    return { done: kpis.donePts, total: kpis.totalPts, pct: kpis.pct };
+  }, [reportForView, kpis]);
 
   const burndownData = useMemo(() => {
     const total = kpis.totalPts;
@@ -194,22 +233,31 @@ export default function DashboardView({
             </span>
           </div>
           <h2 className="text-2xl font-bold tracking-tight mb-1">{sprintHeader.title}</h2>
-          <p className="text-xs text-white/80 mb-5">{sprintHeader.sub}</p>
+          <p className="text-xs text-white/80 mb-2">{sprintHeader.sub}</p>
+          {matchedSprint && matchedSprint.goal ? (
+            <p data-testid="sprint-goal" className="text-xs text-white/90 mb-4 flex items-start gap-1.5">
+              <Flag className="w-3.5 h-3.5 mt-0.5 shrink-0" />
+              <span><span className="font-semibold">Goal: </span>{matchedSprint.goal}</span>
+            </p>
+          ) : matchedSprint ? (
+            <p className="text-[11px] text-white/60 mb-4 italic">No sprint goal set — add one in Sprint settings.</p>
+          ) : null}
 
           <div className="space-y-2.5 mb-5">
             <div className="flex items-end justify-between">
               <div>
-                <span className="text-4xl font-bold tracking-tight">{kpis.pct}%</span>
+                <span className="text-4xl font-bold tracking-tight">{commitment.pct}%</span>
                 <span className="text-xs text-white/80 ml-1.5">completed</span>
               </div>
               <div className="text-right">
-                <span className="text-sm font-semibold">{kpis.donePts} / {kpis.totalPts} pts</span>
+                <span className="text-sm font-semibold">{commitment.done} / {commitment.total} pts</span>
                 <p className="text-[11px] text-white/75">{kpis.doneTasks} of {kpis.totalTasks} tasks done</p>
               </div>
             </div>
-            <div className="w-full h-3 rounded-full bg-black/15 p-0.5 border border-white/20 overflow-hidden">
-              <div className="h-full rounded-full bg-gradient-to-r from-white/95 via-sky-100 to-emerald-200 transition-all duration-500" style={{ width: `${kpis.pct}%` }} />
+            <div data-testid="commitment-bar" role="progressbar" aria-valuenow={commitment.pct} aria-valuemin={0} aria-valuemax={100} aria-label="Sprint commitment: completed versus committed points" title={`${commitment.done} of ${commitment.total} committed points completed`} className="w-full h-3 rounded-full bg-black/15 p-0.5 border border-white/20 overflow-hidden">
+              <div className="h-full rounded-full bg-gradient-to-r from-white/95 via-sky-100 to-emerald-200 transition-all duration-500" style={{ width: `${commitment.pct}%` }} />
             </div>
+            <p className="text-[10px] text-white/70 text-right">completed vs committed</p>
           </div>
         </div>
 
@@ -326,7 +374,20 @@ export default function DashboardView({
             const active = mTasks.filter(t => t.status === 'in_progress' || t.status === 'in_review');
             const open = mTasks.filter(t => t.status !== 'done');
             const pts = open.reduce((s, t) => s + Number(t.points || 0), 0);
-            const loadPct = Math.min(100, Math.round((pts / 13) * 100));
+            // Sprint-wide load from the report when loaded (assigned points
+            // across the whole sprint + team capacity); else the local
+            // open-points heuristic against a 13pt baseline.
+            const loadEntry = sprintLoad?.find(e => e.type === 'member' && String(e.id) === member.id);
+            const assignedPts = loadEntry ? loadEntry.assigned_points : pts;
+            const capacity = loadEntry?.capacity ?? null;
+            const hasCapacity = capacity !== null && capacity > 0;
+            const overCapacity = hasCapacity && assignedPts > (capacity as number);
+            const barPct = hasCapacity
+              ? Math.min(100, Math.round((assignedPts / (capacity as number)) * 100))
+              : Math.min(100, Math.round((assignedPts / 13) * 100));
+            const barClass = overCapacity
+              ? 'bg-rose-500'
+              : barPct >= 85 ? 'bg-rose-500' : barPct >= 55 ? 'bg-blue-500' : 'bg-emerald-500';
             const nextDue = open.slice().sort((a, b) => (a.dueDate || '9999').localeCompare(b.dueDate || '9999'))[0];
             const focus = active[0] || nextDue;
 
@@ -340,7 +401,14 @@ export default function DashboardView({
                       <p className="text-[10px] text-slate-600 dark:text-slate-400 truncate">{member.role || 'Team'}</p>
                     </div>
                   </div>
-                  <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-white/70 dark:bg-white/10 border border-white/80 dark:border-white/15 shrink-0">{pts} pts</span>
+                  <span className="flex items-center gap-1.5 shrink-0">
+                    {overCapacity && (
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-400/30">Over capacity</span>
+                    )}
+                    <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-white/70 dark:bg-white/10 border border-white/80 dark:border-white/15">
+                      {hasCapacity ? `${assignedPts}/${capacity} pts` : `${assignedPts} pts`}
+                    </span>
+                  </span>
                 </div>
                 <div className="text-[11px] text-slate-700 dark:text-slate-300 truncate">
                   {focus ? <><span className="font-semibold text-slate-900 dark:text-white">{focus.id}:</span> {focus.title}</> : <span className="text-slate-400 italic">No active tasks in this view</span>}
@@ -350,8 +418,8 @@ export default function DashboardView({
                     <span>{active.length} ongoing · {open.length} open</span>
                     <span>{nextDue ? `Next: ${formatShortDate(nextDue.dueDate)}` : 'Clear'}</span>
                   </div>
-                  <div className="w-full h-1.5 rounded-full bg-slate-900/10 dark:bg-white/10 overflow-hidden">
-                    <div className={`h-full rounded-full ${loadPct >= 85 ? 'bg-rose-500' : loadPct >= 55 ? 'bg-blue-500' : 'bg-emerald-500'}`} style={{ width: `${loadPct}%` }} />
+                  <div data-testid="member-load-bar" role="progressbar" aria-valuenow={barPct} aria-valuemin={0} aria-valuemax={100} aria-label={`${member.name} load: ${assignedPts} assigned points${hasCapacity ? ` of ${capacity} capacity` : ''}`} title={hasCapacity ? `${assignedPts} of ${capacity} pts${overCapacity ? ' — over capacity' : ''}` : `${assignedPts} pts assigned`} className="w-full h-1.5 rounded-full bg-slate-900/10 dark:bg-white/10 overflow-hidden">
+                    <div className={`h-full rounded-full ${barClass}`} style={{ width: `${barPct}%` }} />
                   </div>
                 </div>
               </div>

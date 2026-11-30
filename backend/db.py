@@ -133,7 +133,8 @@ def init_db(db_path: Optional[str] = None) -> None:
                 start_date TEXT NOT NULL,
                 length_days INTEGER NOT NULL DEFAULT 14,
                 status TEXT NOT NULL DEFAULT 'planned'
-                    CHECK(status IN ('planned', 'active', 'closed'))
+                    CHECK(status IN ('planned', 'active', 'closed')),
+                goal TEXT NULL
             );
             -- NOTE: uq_sprints_single_active is created by
             -- _migrate_sprint_status (after the status ALTER), never here:
@@ -182,6 +183,9 @@ def init_db(db_path: Optional[str] = None) -> None:
         # exactly-one-active data (idempotent, safe for live DBs). Runs after
         # seed_sprints so a fresh board converges on exactly one active.
         _migrate_sprint_status(conn)
+        # Sprint goal (P0): nullable goal column, purely additive (existing
+        # sprints read goal=None until one is set).
+        _migrate_sprint_goal(conn)
         # Points scale: seed the default picker options once; an admin edit
         # afterwards is never overwritten (INSERT OR IGNORE).
         seed_points_scale(conn)
@@ -1026,6 +1030,10 @@ def row_to_sprint(row: sqlite3.Row) -> Dict[str, Any]:
         sprint_status = row["status"] or "planned"
     except (IndexError, KeyError):
         sprint_status = "planned"
+    try:
+        goal = row["goal"]
+    except (IndexError, KeyError):
+        goal = None
     return {
         "id": row["id"],
         "name": row["name"],
@@ -1033,6 +1041,7 @@ def row_to_sprint(row: sqlite3.Row) -> Dict[str, Any]:
         "lengthDays": length_days,
         "endDate": sprint_end_date(row["start_date"], length_days),
         "status": sprint_status,
+        "goal": goal,
     }
 
 
@@ -1059,6 +1068,8 @@ def update_sprint(
     start_date: Optional[str] = None,
     length_days: Optional[int] = None,
     name: Optional[str] = None,
+    goal: Optional[str] = None,
+    goal_provided: bool = False,
     db_path: Optional[str] = None,
 ) -> Optional[Dict[str, Any]]:
     with get_conn(db_path) as conn:
@@ -1073,6 +1084,15 @@ def update_sprint(
             conn.execute("UPDATE sprints SET length_days = ? WHERE id = ?", (length_days, sprint_id))
         if name is not None:
             conn.execute("UPDATE sprints SET name = ? WHERE id = ?", (name, sprint_id))
+        if goal_provided:
+            # Omitted (goal_provided=False) keeps the stored goal; explicit
+            # null or blank/whitespace clears it to NULL; text is stored
+            # stripped. Max length is enforced by the pydantic model (422).
+            clean = goal.strip() if isinstance(goal, str) else ""
+            conn.execute(
+                "UPDATE sprints SET goal = ? WHERE id = ?",
+                (clean if clean else None, sprint_id),
+            )
         row = conn.execute("SELECT * FROM sprints WHERE id = ?", (sprint_id,)).fetchone()
         # L13: the row can vanish mid-update (reset race) — None-safe so the
         # router maps it to 404 instead of TypeErroring into a 500.
@@ -1175,6 +1195,18 @@ def _migrate_sprint_status(conn: sqlite3.Connection) -> None:
         )
     _converge_sprint_statuses(conn)
     conn.execute(SINGLE_ACTIVE_INDEX_DDL)
+
+
+def _migrate_sprint_goal(conn: sqlite3.Connection) -> None:
+    """Additive migration: sprints.goal (nullable sprint goal, max 280 chars).
+
+    Idempotent + PRAGMA-guarded: legacy DBs gain the column via ALTER;
+    fresh DBs already carry it in the CREATE TABLE script. No backfill —
+    pre-existing sprints read goal=None (unset) until one is saved.
+    """
+    cols = [r[1] for r in conn.execute("PRAGMA table_info(sprints)").fetchall()]
+    if "goal" not in cols:
+        conn.execute("ALTER TABLE sprints ADD COLUMN goal TEXT NULL")
 
 
 def slugify_sprint_id(name: str) -> str:
@@ -1421,6 +1453,70 @@ def rollover_sprint(
     return {"moved": len(ids), "task_ids": ids, "from": sprint_id, "to": clean}
 
 
+def _sprint_load(
+    conn: sqlite3.Connection, sprint_id: str
+) -> List[Dict[str, Any]]:
+    """Per-assignee load for a sprint: [{type, id, name, assigned_points, capacity}].
+
+    assigned_points sums the points of every task CURRENTLY in the sprint per
+    assignee (members and login users alike; multi-assignee tasks credit full
+    points to each assignee). capacity joins the member's team capacity where
+    the assignee matches a member — None for users and whenever no member
+    capacity is stored (no capacity column exists yet, so the read is
+    PRAGMA-guarded and forward-compatible: a future team_members.capacity
+    column is picked up with zero code change, and an explicit 0 stays 0 —
+    never confused with None, and never a divisor here).
+
+    Ghost-free: assignee rows whose member/user row is gone are skipped.
+    Sorted by name (case-insensitive) for a deterministic response order.
+    """
+    member_cols = [r[1] for r in conn.execute("PRAGMA table_info(team_members)").fetchall()]
+    capacities: Dict[str, Any] = {}
+    if "capacity" in member_cols:
+        for r in conn.execute("SELECT id, capacity FROM team_members").fetchall():
+            capacities[str(r["id"])] = r["capacity"]
+    rows = conn.execute(
+        """
+        SELECT ta.member_id, ta.user_id, t.points,
+               m.name AS member_name, u.name AS user_name
+        FROM task_assignees ta
+        JOIN tasks t ON t.id = ta.task_id
+        LEFT JOIN team_members m ON m.id = ta.member_id
+        LEFT JOIN users u ON u.id = ta.user_id
+        WHERE t.sprint = ?
+        """,
+        (sprint_id,),
+    ).fetchall()
+    by_key: Dict[tuple, Dict[str, Any]] = {}
+    for r in rows:
+        if r["member_id"] is not None:
+            if r["member_name"] is None:
+                continue  # dangling member: ghost-free skip
+            key = ("member", str(r["member_id"]))
+            name = str(r["member_name"])
+            ident: Any = str(r["member_id"])
+            capacity = capacities.get(str(r["member_id"]))
+        else:
+            if r["user_name"] is None:
+                continue  # dangling user: ghost-free skip
+            key = ("user", int(r["user_id"]))
+            name = str(r["user_name"])
+            ident = int(r["user_id"])
+            capacity = None
+        entry = by_key.get(key)
+        if entry is None:
+            entry = {
+                "type": key[0],
+                "id": ident,
+                "name": name,
+                "assigned_points": 0,
+                "capacity": capacity,
+            }
+            by_key[key] = entry
+        entry["assigned_points"] += int(r["points"] or 0)
+    return sorted(by_key.values(), key=lambda e: str(e["name"]).lower())
+
+
 def get_sprint_report(
     sprint_id: str, db_path: Optional[str] = None
 ) -> Optional[Dict[str, Any]]:
@@ -1434,6 +1530,9 @@ def get_sprint_report(
       task's LIVE id/title/status/points/current-sprint plus the from/to sprint
       refs of the latest matching entry (callers resolve refs to live names).
     - remainingUnfinished: tasks currently in this sprint with status != 'done'.
+    - committed_points / completed_points: commitment stats (all points vs
+      done points currently in this sprint); load: per-assignee
+      [{type, id, name, assigned_points, capacity}] (see _sprint_load).
 
     Dedupe rule (documented for the frontend + tests): one row per task per
     list — the LATEST matching trail entry wins (max task_activity.id). A task
@@ -1528,13 +1627,20 @@ def get_sprint_report(
                 "tasks": rows,
             }
 
+        completed_section = _section(completed_rows)
         return {
             "sprint": sprint,
             "totals": {
                 "tasks": len(current_rows),
                 "points": sum(int(t["points"] or 0) for t in current_rows),
             },
-            "completed": _section(completed_rows),
+            # Commitment stats (P0): committed = all points currently in the
+            # sprint, completed = done points; load = per-assignee assigned
+            # points + team capacity (see _sprint_load).
+            "committed_points": sum(int(t["points"] or 0) for t in current_rows),
+            "completed_points": completed_section["points"],
+            "load": _sprint_load(conn, sprint_id),
+            "completed": completed_section,
             "movedOut": _section(moved_out_rows),
             "movedIn": _section(moved_in_rows),
             "remainingUnfinished": _section(remaining_rows),

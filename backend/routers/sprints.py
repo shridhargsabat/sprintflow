@@ -63,6 +63,8 @@ def update_sprint(
         start_date=payload.startDate,
         length_days=payload.lengthDays,
         name=payload.name,
+        goal=payload.goal,
+        goal_provided="goal" in payload.model_fields_set,
     )
     if updated is None:
         raise HTTPException(status_code=404, detail="Sprint not found")
