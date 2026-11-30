@@ -99,7 +99,7 @@ function AvatarSwatches({ value, onChange, disabled }: { value: string; onChange
           onKeyDown={(e) => onKeyDown(e, i)}
           disabled={disabled}
           aria-label={`Color ${c}`}
-          className={`flex items-center justify-center rounded-full min-w-[44px] min-h-[44px] md:min-w-0 md:min-h-0 transition disabled:opacity-50 ${value === c ? '' : 'opacity-60 hover:opacity-100'}`}
+          className={`flex items-center justify-center rounded-full pointer-coarse:min-w-[44px] pointer-coarse:min-h-[44px] transition disabled:opacity-50 ${value === c ? '' : 'opacity-60 hover:opacity-100'}`}
         >
           <span className={`block w-5 h-5 rounded-full ${c} ${value === c ? 'ring-2 ring-offset-1 ring-blue-500 dark:ring-blue-400' : ''}`} />
         </button>
@@ -302,7 +302,7 @@ export function TeamModal({ team, tasks, newMemberName, newMemberRole, onNameCha
       onCancel={handleEscape}
       labelledBy="team-modal-title"
       maxWidth="max-w-xl"
-      panelLayout="flex flex-col max-h-[90vh]"
+      panelLayout="flex flex-col max-h-[90dvh]"
       headerClassName={`${MODAL_HEADER_CLASS} shrink-0`}
       bodyMaxH={null}
       title={
@@ -394,7 +394,7 @@ export function TeamModal({ team, tasks, newMemberName, newMemberRole, onNameCha
                                 onChange={(v) => setDraft(d => ({ ...d, userId: v }))}
                                 options={linkOptions}
                                 placeholder="No login"
-                                className="inline-flex w-full items-center justify-between gap-1 rounded-xl px-2 py-2.5 md:py-1.5 text-base md:text-[11px] font-medium min-h-[44px] md:min-h-0 bg-slate-900/[0.05] dark:bg-black/25 backdrop-blur-xl border border-white/60 dark:border-white/[0.14] outline-none transition focus:border-blue-400/60 focus-visible:ring-2 focus-visible:ring-blue-500/50 field-text"
+                                className="inline-flex w-full items-center justify-between gap-1 rounded-xl px-2 py-2.5 md:py-1.5 text-base md:text-[11px] font-medium pointer-coarse:min-h-[44px] bg-slate-900/[0.05] dark:bg-black/25 backdrop-blur-xl border border-white/60 dark:border-white/[0.14] outline-none transition focus:border-blue-400/60 focus-visible:ring-2 focus-visible:ring-blue-500/50 field-text"
                               />
                             </div>
                           )}
@@ -404,7 +404,7 @@ export function TeamModal({ team, tasks, newMemberName, newMemberRole, onNameCha
                             type="button"
                             onClick={() => setEditingId(null)}
                             disabled={isSaving}
-                            className="px-3 py-1.5 rounded-full text-[11px] font-medium min-h-[44px] md:min-h-0 hover:bg-white/60 dark:hover:bg-white/10 disabled:opacity-50"
+                            className="px-3 py-1.5 rounded-full text-[11px] font-medium pointer-coarse:min-h-[44px] hover:bg-white/60 dark:hover:bg-white/10 disabled:opacity-50"
                           >
                             Cancel
                           </button>
@@ -412,7 +412,7 @@ export function TeamModal({ team, tasks, newMemberName, newMemberRole, onNameCha
                             type="button"
                             onClick={() => void saveEdit(m)}
                             disabled={isSaving}
-                            className="px-3 py-1.5 rounded-full text-[11px] font-semibold min-h-[44px] md:min-h-0 bg-gradient-to-b from-[#0a84ff] to-[#0066dc] text-white disabled:opacity-50"
+                            className="px-3 py-1.5 rounded-full text-[11px] font-semibold pointer-coarse:min-h-[44px] bg-gradient-to-b from-[#0a84ff] to-[#0066dc] text-white disabled:opacity-50"
                           >
                             {isSaving ? 'Saving…' : 'Save'}
                           </button>
@@ -437,7 +437,7 @@ export function TeamModal({ team, tasks, newMemberName, newMemberRole, onNameCha
                               type="button"
                               onClick={() => startEdit(m)}
                               aria-label={`Edit ${m.name}`}
-                              className="p-1.5 rounded-full text-slate-500 hover:text-blue-600 dark:hover:text-blue-300 min-w-[44px] min-h-[44px] md:min-w-0 md:min-h-0 flex items-center justify-center"
+                              className="p-1.5 rounded-full text-slate-500 hover:text-blue-600 dark:hover:text-blue-300 pointer-coarse:min-w-[44px] pointer-coarse:min-h-[44px] flex items-center justify-center"
                             >
                               <Pencil className="w-3.5 h-3.5" />
                             </button>
@@ -446,7 +446,7 @@ export function TeamModal({ team, tasks, newMemberName, newMemberRole, onNameCha
                                 type="button"
                                 onClick={() => setPendingDelete(m)}
                                 aria-label={`Delete ${m.name}`}
-                                className="p-1.5 rounded-full text-slate-500 hover:text-rose-600 min-w-[44px] min-h-[44px] md:min-w-0 md:min-h-0 flex items-center justify-center"
+                                className="p-1.5 rounded-full text-slate-500 hover:text-rose-600 pointer-coarse:min-w-[44px] pointer-coarse:min-h-[44px] flex items-center justify-center"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
                               </button>
@@ -469,7 +469,7 @@ export function TeamModal({ team, tasks, newMemberName, newMemberRole, onNameCha
                 <input type="text" required value={newMemberName} onChange={e => onNameChange(e.target.value)} placeholder="New member name..." aria-label="New member name" className={`flex-1 min-w-0 px-3.5 py-2 rounded-full text-base md:text-xs field-text ${GLASS_PILL}`} />
                 <div className="flex gap-2 md:contents">
                   <input type="text" value={newMemberRole} onChange={e => onRoleChange(e.target.value)} placeholder="Role" aria-label="New member role" className={`flex-1 md:flex-none min-w-0 md:w-24 px-3 py-2 rounded-full text-base md:text-xs field-text ${GLASS_PILL}`} />
-                  <button type="submit" className="px-4 py-2 rounded-full text-xs font-semibold shrink-0 min-h-[44px] md:min-h-0 bg-gradient-to-b from-[#0a84ff] to-[#0066dc] text-white">Add</button>
+                  <button type="submit" className="px-4 py-2 rounded-full text-xs font-semibold shrink-0 pointer-coarse:min-h-[44px] bg-gradient-to-b from-[#0a84ff] to-[#0066dc] text-white">Add</button>
                 </div>
               </form>
               {linkUsers !== null && (() => {
@@ -485,7 +485,7 @@ export function TeamModal({ team, tasks, newMemberName, newMemberRole, onNameCha
                           if (u) void onAddMemberFromUser({ id: u.id, name: u.name });
                         }}
                         options={[{ value: '', label: 'Add existing login as member...' }, ...unlinked.map(u => ({ value: String(u.id), label: `${u.name} (${u.email})` }))]}
-                        className={`inline-flex w-full items-center justify-between gap-2 rounded-full px-3.5 py-2 text-base md:text-xs min-h-[44px] md:min-h-0 field-text ${GLASS_PILL}`}
+                        className={`inline-flex w-full items-center justify-between gap-2 rounded-full px-3.5 py-2 text-base md:text-xs pointer-coarse:min-h-[44px] field-text ${GLASS_PILL}`}
                       />
                     </div>
                   </div>
@@ -509,7 +509,7 @@ export function TeamModal({ team, tasks, newMemberName, newMemberRole, onNameCha
                     type="button"
                     onClick={() => void runBulkAdd()}
                     disabled={bulkBusy}
-                    className="px-4 py-2 rounded-full text-xs font-semibold min-h-[44px] md:min-h-0 bg-gradient-to-b from-[#0a84ff] to-[#0066dc] text-white disabled:opacity-50"
+                    className="px-4 py-2 rounded-full text-xs font-semibold pointer-coarse:min-h-[44px] bg-gradient-to-b from-[#0a84ff] to-[#0066dc] text-white disabled:opacity-50"
                   >
                     {bulkBusy ? 'Adding…' : 'Add all'}
                   </button>

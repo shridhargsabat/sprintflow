@@ -8,7 +8,7 @@ export const MODAL_HEADER_CLASS =
   'px-6 py-4 border-b border-slate-900/10 dark:border-white/10 flex items-center justify-between';
 
 export const MODAL_CLOSE_BUTTON_CLASS =
-  'w-11 h-11 md:w-8 md:h-8 rounded-full hover:bg-white/60 dark:hover:bg-white/10 flex items-center justify-center';
+  'w-8 h-8 pointer-coarse:w-11 pointer-coarse:h-11 rounded-full hover:bg-white/60 dark:hover:bg-white/10 flex items-center justify-center outline-none focus-visible:ring-2 focus-visible:ring-blue-500/50';
 
 interface ModalProps {
   onClose: () => void;

@@ -51,7 +51,7 @@ export function PointsScaleModal({ scale, onClose, onSave }: PointsScaleModalPro
       }
       footer={
         <div className="pt-3 border-t border-slate-900/10 dark:border-white/10 flex items-center justify-end gap-2">
-          <button type="button" onClick={onClose} className={`px-4 py-2 rounded-full text-xs font-semibold min-h-[44px] md:min-h-0 ${GLASS_PILL}`}>
+          <button type="button" onClick={onClose} className={`px-4 py-2 rounded-full text-xs font-semibold pointer-coarse:min-h-[44px] ${GLASS_PILL}`}>
             Close
           </button>
         </div>
@@ -69,7 +69,7 @@ export function PointsScaleModal({ scale, onClose, onSave }: PointsScaleModalPro
                 onBlur={() => setShowError(true)}
                 placeholder="e.g. 1, 2, 3, 5, 8, 13"
                 aria-describedby={visibleError ? 'points-scale-error' : undefined}
-                className="w-full rounded-2xl px-3 py-2 text-base md:text-xs min-h-[44px] md:min-h-0 bg-slate-900/[0.05] dark:bg-black/25 backdrop-blur-xl border border-white/60 dark:border-white/[0.14] shadow-[inset_0_2px_8px_rgba(15,23,42,0.10),inset_0_-1px_0_rgba(255,255,255,0.55)] dark:shadow-[inset_0_2px_8px_rgba(0,0,0,0.4)] outline-none transition focus:border-blue-400/60 focus-visible:ring-2 focus-visible:ring-blue-500/50 field-text"
+                className="w-full rounded-2xl px-3 py-2 text-base md:text-xs pointer-coarse:min-h-[44px] bg-slate-900/[0.05] dark:bg-black/25 backdrop-blur-xl border border-white/60 dark:border-white/[0.14] shadow-[inset_0_2px_8px_rgba(15,23,42,0.10),inset_0_-1px_0_rgba(255,255,255,0.55)] dark:shadow-[inset_0_2px_8px_rgba(0,0,0,0.4)] outline-none transition focus:border-blue-400/60 focus-visible:ring-2 focus-visible:ring-blue-500/50 field-text"
               />
               <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-1">
                 Whole numbers 1–50, up to 30 values. These feed the task picker; existing tasks keep their points.
@@ -94,7 +94,7 @@ export function PointsScaleModal({ scale, onClose, onSave }: PointsScaleModalPro
                 type="button"
                 disabled={isDefault}
                 onClick={() => { setRaw(DEFAULT_POINTS_SCALE.join(', ')); setShowError(false); }}
-                className={`px-4 py-2 rounded-full text-xs font-semibold min-h-[44px] md:min-h-0 ${GLASS_PILL} disabled:opacity-40 disabled:cursor-not-allowed`}
+                className={`px-4 py-2 rounded-full text-xs font-semibold pointer-coarse:min-h-[44px] ${GLASS_PILL} disabled:opacity-40 disabled:cursor-not-allowed`}
               >
                 Reset to default
               </button>
@@ -107,7 +107,7 @@ export function PointsScaleModal({ scale, onClose, onSave }: PointsScaleModalPro
                   if (error) { setShowError(true); return; }
                   onSave(sorted);
                 }}
-                className="px-5 py-2 rounded-full text-xs font-semibold min-h-[44px] md:min-h-0 bg-gradient-to-b from-[#0a84ff] to-[#0066dc] text-white disabled:opacity-40 disabled:cursor-not-allowed"
+                className="px-5 py-2 rounded-full text-xs font-semibold pointer-coarse:min-h-[44px] bg-gradient-to-b from-[#0a84ff] to-[#0066dc] text-white disabled:opacity-40 disabled:cursor-not-allowed"
               >
                 Save Scale
               </button>

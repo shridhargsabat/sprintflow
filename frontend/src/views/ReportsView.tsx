@@ -111,7 +111,7 @@ export default function ReportsView({ sprints, defaultSprintId, onOpenDetails }:
           <button
             type="button"
             onClick={() => setReloadKey(k => k + 1)}
-            className={`px-4 py-2 rounded-full text-xs font-semibold min-h-[44px] md:min-h-0 ${GLASS_PILL}`}
+            className={`px-4 py-2 rounded-full text-xs font-semibold pointer-coarse:min-h-[44px] ${GLASS_PILL}`}
           >
             Retry
           </button>

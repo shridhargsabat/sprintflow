@@ -137,7 +137,7 @@ export default function Dropdown(props: DropdownProps): React.JSX.Element {
     const rowH = isSmall ? 44 : 36;
     const groupCount = new Set(visibleOptions.map((o) => o.group).filter(Boolean)).size;
     const listH = visibleOptions.length === 0 ? 40 : visibleOptions.length * rowH + groupCount * 24;
-    // Must mirror the responsive ul caps below (38vh small, max-h-56/60 desktop).
+    // Must mirror the responsive ul caps below (38dvh small, max-h-56/60 desktop).
     const listCapPx = isSmall ? window.innerHeight * 0.38 : searchable ? 224 : 240;
     const chrome = searchable ? 64 + (multi || canCreate ? 52 : 0) : 12;
     const estH = Math.min(listH, listCapPx) + chrome;
@@ -366,7 +366,7 @@ export default function Dropdown(props: DropdownProps): React.JSX.Element {
           aria-selected={isSelected}
           onClick={() => selectAt(i)}
           onMouseEnter={() => setActiveIndex(i)}
-          className={`flex min-h-[44px] md:min-h-0 cursor-pointer items-center justify-between gap-2 rounded-xl px-3 py-2 text-sm outline-none transition-colors duration-100 ${
+          className={`flex pointer-coarse:min-h-[44px] cursor-pointer items-center justify-between gap-2 rounded-xl px-3 py-2 text-sm outline-none transition-colors duration-100 ${
             isActive
               ? 'bg-blue-500/15 text-slate-900 dark:bg-white/15 dark:text-white'
               : 'text-slate-700 dark:text-slate-200'
@@ -479,7 +479,7 @@ export default function Dropdown(props: DropdownProps): React.JSX.Element {
               tabIndex={-1}
               onKeyDown={onListKeyDown}
               style={menuPos.listMaxH != null ? { maxHeight: menuPos.listMaxH } : undefined}
-              className="max-h-[38vh] md:max-h-56 overflow-y-auto scroll-slim outline-none"
+              className="max-h-[38dvh] md:max-h-56 overflow-y-auto scroll-slim outline-none"
             >
               {renderMenuItems()}
             </ul>
@@ -498,7 +498,7 @@ export default function Dropdown(props: DropdownProps): React.JSX.Element {
               <button
                 type="button"
                 onClick={() => close(true)}
-                className="mt-1 flex min-h-[44px] md:min-h-0 w-full items-center justify-center gap-2 rounded-xl bg-slate-900/[0.06] dark:bg-white/10 px-3 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 outline-none transition-colors hover:bg-slate-900/10 dark:hover:bg-white/15 focus-visible:ring-2 focus-visible:ring-blue-500/60"
+                className="mt-1 flex pointer-coarse:min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-slate-900/[0.06] dark:bg-white/10 px-3 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 outline-none transition-colors hover:bg-slate-900/10 dark:hover:bg-white/15 focus-visible:ring-2 focus-visible:ring-blue-500/60"
               >
                 <Check className="h-3.5 w-3.5 shrink-0" />
                 Done
@@ -517,7 +517,7 @@ export default function Dropdown(props: DropdownProps): React.JSX.Element {
               menuRef.current = el;
             }}
             style={{ top: menuPos.top, left: menuPos.left, width: menuPos.width, ...(menuPos.listMaxH != null ? { maxHeight: menuPos.listMaxH } : {}) }}
-            className={`lg-dropdown ${GLASS_PANEL} fixed z-[100] max-h-[38vh] md:max-h-60 overflow-y-auto scroll-slim rounded-2xl p-1.5 outline-none ${menuClassName ?? ''}`}
+            className={`lg-dropdown ${GLASS_PANEL} fixed z-[100] max-h-[38dvh] md:max-h-60 overflow-y-auto scroll-slim rounded-2xl p-1.5 outline-none ${menuClassName ?? ''}`}
           >
             {renderMenuItems()}
           </ul>

@@ -109,7 +109,7 @@ export function TaskComments({ taskId, canPost }: TaskCommentsProps) {
             onClick={() => { void handlePost(); }}
             disabled={posting}
             data-testid="comment-post"
-            className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-semibold min-h-[44px] md:min-h-0 disabled:opacity-50 ${GLASS_PILL}`}
+            className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-semibold pointer-coarse:min-h-[44px] disabled:opacity-50 ${GLASS_PILL}`}
           >
             {posting ? 'Posting…' : 'Post'}
           </button>

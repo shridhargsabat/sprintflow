@@ -2,6 +2,30 @@
 @tailwind components;
 @tailwind utilities;
 
+/* MWG-H5: tell the UA both schemes are supported so root scrollbars, form
+   controls, and canvas follow the theme (synced with the toggle in
+   useDarkMode + the index.html pre-paint script). */
+:root {
+  color-scheme: light dark;
+  --scroll-thumb: rgb(148 163 184 / 0.6);
+  --scroll-thumb-hover: rgb(100 116 139 / 0.85);
+}
+
+/* MWG-L4: theme-aware scrollbar colors via light-dark(), tracking the synced
+   root color-scheme instead of duplicated .dark rules. */
+@supports (color: light-dark(#000, #fff)) {
+  :root {
+    --scroll-thumb: light-dark(rgb(148 163 184 / 0.6), rgb(100 116 139 / 0.65));
+    --scroll-thumb-hover: light-dark(rgb(100 116 139 / 0.85), rgb(148 163 184 / 0.8));
+  }
+}
+@supports not (color: light-dark(#000, #fff)) {
+  .dark {
+    --scroll-thumb: rgb(100 116 139 / 0.65);
+    --scroll-thumb-hover: rgb(148 163 184 / 0.8);
+  }
+}
+
 body {
   font-family: -apple-system, BlinkMacSystemFont, 'Inter Variable', 'Inter', 'Segoe UI', Roboto, sans-serif;
   -webkit-font-smoothing: antialiased;
@@ -96,46 +120,35 @@ body {
   }
 }
 
-/* App scrollbar system (CSS-first, glass aesthetic) */
-* {
-  scrollbar-width: thin;
-  scrollbar-color: rgb(148 163 184 / 0.6) transparent;
-}
-.dark * {
-  scrollbar-color: rgb(100 116 139 / 0.65) transparent;
-}
-::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
-}
-::-webkit-scrollbar-track {
-  background: transparent;
-}
-::-webkit-scrollbar-thumb {
-  background-color: rgb(148 163 184 / 0.6);
-  border-radius: 9999px;
-  border: 2px solid transparent;
-  background-clip: content-box;
-}
-::-webkit-scrollbar-thumb:hover {
-  background-color: rgb(100 116 139 / 0.85);
-  background-clip: content-box;
-}
-.dark ::-webkit-scrollbar-thumb {
-  background-color: rgb(100 116 139 / 0.65);
-  border: 2px solid transparent;
-  background-clip: content-box;
-}
-.dark ::-webkit-scrollbar-thumb:hover {
-  background-color: rgb(148 163 184 / 0.8);
-  background-clip: content-box;
-}
+/* MWG-M25: custom scrollbars are opt-in (.scroll-slim). Everything else keeps
+   the UA default (auto): no global `*` thinning, no target-size violations.
+   Legacy webkit rules apply only where the standard properties are missing,
+   with scrollbar-width reset to auto so they aren't self-defeated. */
 .scroll-slim {
   scrollbar-width: thin;
+  scrollbar-color: var(--scroll-thumb) transparent;
 }
-.scroll-slim::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+@supports not (scrollbar-color: auto) {
+  .scroll-slim {
+    scrollbar-width: auto;
+  }
+  .scroll-slim::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  .scroll-slim::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  .scroll-slim::-webkit-scrollbar-thumb {
+    background-color: var(--scroll-thumb);
+    border-radius: 9999px;
+    border: 2px solid transparent;
+    background-clip: content-box;
+  }
+  .scroll-slim::-webkit-scrollbar-thumb:hover {
+    background-color: var(--scroll-thumb-hover);
+    background-clip: content-box;
+  }
 }
 .scroll-hidden {
   scrollbar-width: none;
@@ -145,6 +158,32 @@ body {
   display: none;
   width: 0;
   height: 0;
+}
+
+/* MWG-L10: safe-area insets (pairs with viewport-fit=cover). Unlayered so
+   these beat the layered Tailwind padding/position utilities they refine. */
+.lg-modal-backdrop {
+  padding-top: max(1rem, env(safe-area-inset-top));
+  padding-right: max(1rem, env(safe-area-inset-right));
+  padding-bottom: max(1rem, env(safe-area-inset-bottom));
+  padding-left: max(1rem, env(safe-area-inset-left));
+}
+/* Toasts stack (Toasts.tsx owns the markup; positioning refined here). */
+div:has(> .lg-toast) {
+  bottom: max(1.25rem, env(safe-area-inset-bottom));
+  right: max(1.25rem, env(safe-area-inset-right));
+}
+/* Sticky header shell: mirrors pt-3 px-4 sm:px-6 + notch insets. */
+.mwg-sticky-safe {
+  padding-top: max(0.75rem, env(safe-area-inset-top));
+  padding-left: max(1rem, env(safe-area-inset-left));
+  padding-right: max(1rem, env(safe-area-inset-right));
+}
+@media (min-width: 640px) {
+  .mwg-sticky-safe {
+    padding-left: max(1.5rem, env(safe-area-inset-left));
+    padding-right: max(1.5rem, env(safe-area-inset-right));
+  }
 }
 
 /* Premium field text: caret, tracking, weight, placeholder, selection, tabular nums */
