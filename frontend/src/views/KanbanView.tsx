@@ -4,10 +4,41 @@ import Dropdown from '../components/Dropdown';
 import GlassTooltip from '../components/GlassTooltip';
 import AssigneeCluster, { assigneeNames } from '../components/AssigneeCluster';
 import TagPills from '../components/TagPills';
-import type { Task, TaskStatus, TeamMember } from '../types';
+import type { Task, TaskPriority, TaskStatus, TeamMember } from '../types';
 import { GLASS_PILL, PRIORITY_META, STATUS_COLUMNS } from '../constants';
 import { getDueMeta } from '../utils/format';
+import { getToken, parseErrorMessage } from '../api';
 import { dropPositionFromEvent, rankNeighbors, rankSort, type DropPosition } from '../utils/rank';
+
+// P2 bulk ops (local to this view — BoardApp/api.ts untouched per conflict
+// rules, so the POST helper lives here and success refreshes via reload).
+type BulkOp = 'set_status' | 'move_sprint' | 'set_priority' | 'set_assignees';
+
+const BULK_OPS: Array<{ id: BulkOp; label: string }> = [
+  { id: 'set_status', label: 'Status' },
+  { id: 'move_sprint', label: 'Sprint' },
+  { id: 'set_priority', label: 'Priority' },
+  { id: 'set_assignees', label: 'Assignees' },
+];
+
+const BULK_API_BASE: string = import.meta.env.VITE_API_URL || '/api';
+
+async function postBulk(body: Record<string, unknown>): Promise<{ applied_ids: string[]; count: number }> {
+  const token = getToken();
+  const res = await fetch(`${BULK_API_BASE}/tasks/bulk`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) {
+    const text = await res.text();
+    throw new Error(parseErrorMessage(res.status, text).message);
+  }
+  return res.json() as Promise<{ applied_ids: string[]; count: number }>;
+}
 
 interface KanbanViewProps {
   tasks: Task[];
@@ -18,10 +49,81 @@ interface KanbanViewProps {
   onReorderTask: (taskId: string, beforeId: string | null, afterId: string | null) => void;
 }
 
-export default function KanbanView({ tasks, onOpenTask, onOpenDetails, onMoveTaskStatus, onReorderTask }: KanbanViewProps) {
+export default function KanbanView({ tasks, team, onOpenTask, onOpenDetails, onMoveTaskStatus, onReorderTask }: KanbanViewProps) {
   const [draggedTaskId, setDraggedTaskId] = useState<string | null>(null);
   const [dragOverCol, setDragOverCol] = useState<string | null>(null);
   const [dropTarget, setDropTarget] = useState<{ cardId: string; pos: DropPosition } | null>(null);
+
+  // P2 bulk multi-select (visible tasks only).
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [bulkOp, setBulkOp] = useState<BulkOp>('set_status');
+  const [bulkStatus, setBulkStatus] = useState<TaskStatus>('done');
+  const [bulkSprint, setBulkSprint] = useState<string>('');
+  const [bulkPriority, setBulkPriority] = useState<TaskPriority>('medium');
+  const [bulkMember, setBulkMember] = useState<string>('');
+  const [bulkBusy, setBulkBusy] = useState<boolean>(false);
+  const [bulkError, setBulkError] = useState<string | null>(null);
+
+  const visibleIds = tasks.map(t => t.id);
+  const allVisibleSelected = visibleIds.length > 0 && visibleIds.every(id => selected.has(id));
+
+  const toggleSelected = (id: string): void => {
+    setSelected(prev => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const toggleSelectAllVisible = (): void => {
+    setSelected(allVisibleSelected ? new Set() : new Set(visibleIds));
+  };
+
+  const clearBulk = (): void => {
+    setSelected(new Set());
+    setBulkError(null);
+  };
+
+  const applyBulk = async (): Promise<void> => {
+    const ids = visibleIds.filter(id => selected.has(id));
+    if (ids.length === 0 || bulkBusy) return;
+    if (ids.length > 100) {
+      setBulkError('Select at most 100 tasks per bulk operation');
+      return;
+    }
+    const body: Record<string, unknown> = { task_ids: ids, op: bulkOp };
+    if (bulkOp === 'set_status') body.status = bulkStatus;
+    else if (bulkOp === 'move_sprint') {
+      if (bulkSprint.trim() === '') {
+        setBulkError('Enter a sprint name');
+        return;
+      }
+      body.sprint = bulkSprint.trim();
+    }
+    else if (bulkOp === 'set_priority') body.priority = bulkPriority;
+    else {
+      if (bulkMember === '') {
+        setBulkError('Choose a team member');
+        return;
+      }
+      body.assignees = [{ type: 'member', id: bulkMember }];
+    }
+    setBulkBusy(true);
+    setBulkError(null);
+    try {
+      await postBulk(body);
+      // Optimistic clear; BoardApp owns task state (untouchable per
+      // conflict rules), so a full reload is the refresh path.
+      setSelected(new Set());
+      window.location.reload();
+    } catch (e) {
+      // Fail-soft: keep the selection, surface the message in the bar.
+      setBulkError(e instanceof Error ? e.message : 'Bulk update failed');
+    } finally {
+      setBulkBusy(false);
+    }
+  };
 
   const resetDrag = (): void => {
     setDraggedTaskId(null);
@@ -38,9 +140,23 @@ export default function KanbanView({ tasks, onOpenTask, onOpenDetails, onMoveTas
           <h2 className="text-lg font-semibold tracking-tight">Sprint Kanban Board</h2>
           <p className="text-xs text-slate-600 dark:text-slate-400">Drag cards between frosted columns — changes persist to SQLite</p>
         </div>
-        <span className={`px-3.5 py-1.5 rounded-full text-xs font-medium ${GLASS_PILL}`}>
-          {tasks.length} tasks · {totalPts} story pts
-        </span>
+        <div className="flex items-center gap-3">
+          <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-600 dark:text-slate-400 cursor-pointer select-none">
+            <input
+              type="checkbox"
+              data-testid="bulk-select-all"
+              checked={allVisibleSelected}
+              onChange={toggleSelectAllVisible}
+              disabled={visibleIds.length === 0}
+              aria-label="Select all visible tasks"
+              className="w-4 h-4 rounded accent-blue-600"
+            />
+            Select all
+          </label>
+          <span className={`px-3.5 py-1.5 rounded-full text-xs font-medium ${GLASS_PILL}`}>
+            {tasks.length} tasks · {totalPts} story pts
+          </span>
+        </div>
       </div>
 
       <div className="lg-enter grid grid-cols-1 md:grid-cols-2 xl:grid-cols-5 gap-4 items-start">
@@ -140,7 +256,18 @@ export default function KanbanView({ tasks, onOpenTask, onOpenDetails, onMoveTas
                       className={`group rounded-[22px] p-3.5 bg-white/70 dark:bg-white/[0.08] backdrop-blur-xl border border-white/85 dark:border-white/[0.14] shadow-sm hover:-translate-y-0.5 cursor-grab active:cursor-grabbing transition-all ${draggedTaskId === t.id ? 'opacity-45 scale-95' : ''}`}
                     >
                       <div className="flex items-center justify-between gap-2 mb-2">
-                        <span className="text-[10px] font-bold text-slate-500">{t.id}</span>
+                        <span className="flex items-center gap-1.5 min-w-0">
+                          <input
+                            type="checkbox"
+                            data-testid={`bulk-checkbox-${t.id}`}
+                            checked={selected.has(t.id)}
+                            onChange={() => toggleSelected(t.id)}
+                            onClick={e => e.stopPropagation()}
+                            aria-label={`Select ${t.id} for bulk update`}
+                            className="w-4 h-4 rounded accent-blue-600 shrink-0"
+                          />
+                          <span className="text-[10px] font-bold text-slate-500">{t.id}</span>
+                        </span>
                         <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border ${p.pill}`}>{p.label}</span>
                       </div>
                       <h4 className="text-xs font-semibold leading-snug mb-2">
@@ -180,6 +307,102 @@ export default function KanbanView({ tasks, onOpenTask, onOpenDetails, onMoveTas
           );
         })}
       </div>
+
+      {selected.size > 0 && (
+        <div
+          data-testid="bulk-bar"
+          className="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 flex flex-wrap items-center gap-2 px-4 py-2.5 rounded-2xl bg-white/90 dark:bg-slate-900/90 backdrop-blur-xl border border-white/80 dark:border-white/15 shadow-[0_16px_40px_rgba(15,23,42,0.18)]"
+        >
+          <span data-testid="bulk-count" className="text-xs font-semibold whitespace-nowrap">
+            {selected.size} selected
+          </span>
+          <select
+            data-testid="bulk-op"
+            value={bulkOp}
+            onChange={e => { setBulkOp(e.target.value as BulkOp); setBulkError(null); }}
+            aria-label="Bulk operation"
+            className="rounded-full px-3 py-1.5 text-xs font-medium bg-white/70 dark:bg-white/10 border border-slate-900/10 dark:border-white/15"
+          >
+            {BULK_OPS.map(o => (
+              <option key={o.id} value={o.id}>{o.label}</option>
+            ))}
+          </select>
+          {bulkOp === 'set_status' && (
+            <select
+              data-testid="bulk-value"
+              value={bulkStatus}
+              onChange={e => setBulkStatus(e.target.value as TaskStatus)}
+              aria-label="Bulk status value"
+              className="rounded-full px-3 py-1.5 text-xs font-medium bg-white/70 dark:bg-white/10 border border-slate-900/10 dark:border-white/15"
+            >
+              {STATUS_COLUMNS.map(s => (
+                <option key={s.id} value={s.id}>{s.label}</option>
+              ))}
+            </select>
+          )}
+          {bulkOp === 'move_sprint' && (
+            <input
+              data-testid="bulk-value"
+              type="text"
+              value={bulkSprint}
+              onChange={e => setBulkSprint(e.target.value)}
+              placeholder="Sprint name"
+              aria-label="Bulk sprint value"
+              className="rounded-full px-3 py-1.5 text-xs font-medium bg-white/70 dark:bg-white/10 border border-slate-900/10 dark:border-white/15 w-32"
+            />
+          )}
+          {bulkOp === 'set_priority' && (
+            <select
+              data-testid="bulk-value"
+              value={bulkPriority}
+              onChange={e => setBulkPriority(e.target.value as TaskPriority)}
+              aria-label="Bulk priority value"
+              className="rounded-full px-3 py-1.5 text-xs font-medium bg-white/70 dark:bg-white/10 border border-slate-900/10 dark:border-white/15"
+            >
+              {(Object.keys(PRIORITY_META) as TaskPriority[]).map(k => (
+                <option key={k} value={k}>{PRIORITY_META[k].label}</option>
+              ))}
+            </select>
+          )}
+          {bulkOp === 'set_assignees' && (
+            <select
+              data-testid="bulk-value"
+              value={bulkMember}
+              onChange={e => setBulkMember(e.target.value)}
+              aria-label="Bulk assignee value"
+              className="rounded-full px-3 py-1.5 text-xs font-medium bg-white/70 dark:bg-white/10 border border-slate-900/10 dark:border-white/15 max-w-44"
+            >
+              <option value="">Choose member…</option>
+              {team.map(m => (
+                <option key={m.id} value={m.id}>{m.name}</option>
+              ))}
+            </select>
+          )}
+          <button
+            type="button"
+            data-testid="bulk-apply"
+            onClick={() => void applyBulk()}
+            disabled={bulkBusy}
+            className="px-4 py-1.5 rounded-full text-xs font-semibold bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50"
+          >
+            {bulkBusy ? 'Applying…' : 'Apply'}
+          </button>
+          <button
+            type="button"
+            data-testid="bulk-clear"
+            onClick={clearBulk}
+            disabled={bulkBusy}
+            className={`px-3 py-1.5 rounded-full text-xs font-semibold ${GLASS_PILL}`}
+          >
+            Clear
+          </button>
+          {bulkError !== null && (
+            <span data-testid="bulk-error" role="alert" className="text-xs font-medium text-rose-600 dark:text-rose-300 max-w-64 truncate">
+              {bulkError}
+            </span>
+          )}
+        </div>
+      )}
     </div>
   );
 }
