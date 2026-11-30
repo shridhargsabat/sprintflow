@@ -391,7 +391,7 @@ export default function DashboardView({
             const barClass = overCapacity
               ? 'bg-rose-500'
               : barPct >= 85 ? 'bg-rose-500' : barPct >= 55 ? 'bg-blue-500' : 'bg-emerald-500';
-            const nextDue = open.slice().sort((a, b) => (a.dueDate || '9999').localeCompare(b.dueDate || '9999'))[0];
+            const nextDue = open.toSorted((a, b) => (a.dueDate || '9999').localeCompare(b.dueDate || '9999'))[0];
             const focus = active[0] || nextDue;
 
             return (
