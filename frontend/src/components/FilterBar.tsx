@@ -9,6 +9,62 @@ import { formatShortDate } from '../utils/format';
 import { resolveSprintName } from '../utils/sprint';
 import type { PriorityFilter, SprintConfig, TeamMember } from '../types';
 
+/** Minimal epic shape (self-contained: shared types/api modules are merge-frozen). */
+export interface EpicFilterOption {
+  id: string;
+  name: string;
+  color: string | null;
+  taskCount?: number;
+}
+
+const EPIC_FILTER_API_BASE: string =
+  (import.meta.env.VITE_API_URL as string | undefined) || '/api';
+
+/** CustomEvent name fired on every epic-filter change (parent merge wiring). */
+export const EPIC_FILTER_EVENT = 'sprintflow:epic-filter';
+
+function epicFilterToken(): string | null {
+  try {
+    return localStorage.getItem('sf_token');
+  } catch {
+    return null;
+  }
+}
+
+/** Self-contained epic master fetch (fail-soft: callers hide on throw). */
+export async function fetchEpicFilterOptions(): Promise<EpicFilterOption[]> {
+  const token = epicFilterToken();
+  const res = await fetch(`${EPIC_FILTER_API_BASE}/epics`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : undefined
+  });
+  if (!res.ok) throw new Error(`Epics load failed (${res.status})`);
+  return res.json() as Promise<EpicFilterOption[]>;
+}
+
+/**
+ * Task-id -> epic-id map for client-side board filtering (parent wiring).
+ * Built from each epic's progress payload (task_ids), so no task-schema
+ * change is needed. Tasks absent from the map have no epic.
+ */
+export async function fetchEpicTaskMap(): Promise<Map<string, string>> {
+  const token = epicFilterToken();
+  const headers = token ? { Authorization: `Bearer ${token}` } : undefined;
+  const epics = await fetchEpicFilterOptions();
+  const map = new Map<string, string>();
+  await Promise.all(
+    epics.map(async e => {
+      const res = await fetch(
+        `${EPIC_FILTER_API_BASE}/epics/${encodeURIComponent(e.id)}/progress`,
+        { headers }
+      );
+      if (!res.ok) return;
+      const data = (await res.json()) as { task_ids?: string[] };
+      for (const tid of data.task_ids ?? []) map.set(tid, e.id);
+    })
+  );
+  return map;
+}
+
 export interface FilterBarProps {
   sprintFilter: string;
   onSprintFilterChange: (value: string) => void;
@@ -24,6 +80,9 @@ export interface FilterBarProps {
   team: TeamMember[];
   hasActiveFilters: boolean;
   onClearFilters: () => void;
+  /** Optional controlled epic filter ('all' = no filtering). Uncontrolled by default. */
+  epicFilter?: string;
+  onEpicFilterChange?: (value: string) => void;
 }
 
 export default function FilterBar({
@@ -41,6 +100,8 @@ export default function FilterBar({
   team,
   hasActiveFilters,
   onClearFilters,
+  epicFilter: epicFilterProp,
+  onEpicFilterChange,
 }: FilterBarProps) {
   // Sprint options always come from the LIVE sprints list (ids as values, so a
   // Sprint Settings rename keeps every stored task linked). When the list is
@@ -78,6 +139,26 @@ export default function FilterBar({
   };
   const [directory, setDirectory] = useState<UserDirectoryEntry[]>([]);
   const [masterTags, setMasterTags] = useState<Tag[]>([]);
+  const [epics, setEpics] = useState<EpicFilterOption[]>([]);
+  // Self-contained epic selection: controlled when the parent passes
+  // epicFilter, otherwise internal state (still fires a window event so the
+  // board can filter client-side once the parent wires a listener).
+  const [epicInternal, setEpicInternal] = useState<string>('all');
+  const epicFilter = epicFilterProp ?? epicInternal;
+  const handleEpicFilterChange = (value: string): void => {
+    setEpicInternal(value);
+    onEpicFilterChange?.(value);
+    try {
+      window.dispatchEvent(new CustomEvent<string>(EPIC_FILTER_EVENT, { detail: value }));
+    } catch {
+      /* non-DOM runtimes: controlled prop still works */
+    }
+  };
+  const handleClearFilters = (): void => {
+    setEpicInternal('all');
+    onEpicFilterChange?.('all');
+    onClearFilters();
+  };
   useEffect(() => {
     let cancelled = false;
     api.listTags()
@@ -90,6 +171,13 @@ export default function FilterBar({
     api.listUserDirectory()
       .then(users => { if (!cancelled) setDirectory(users); })
       .catch(() => { /* fail-soft: Who filter keeps member-only options */ });
+    return () => { cancelled = true; };
+  }, []);
+  useEffect(() => {
+    let cancelled = false;
+    fetchEpicFilterOptions()
+      .then(list => { if (!cancelled) setEpics(list); })
+      .catch(() => { /* fail-soft: epic filter hides when unreachable */ });
     return () => { cancelled = true; };
   }, []);
   useEffect(() => {
@@ -190,11 +278,38 @@ export default function FilterBar({
           )}
 
           {hasActiveFilters && (
-            <button type="button" onClick={onClearFilters} className="px-3 py-1.5 rounded-full text-xs font-semibold text-blue-600 dark:text-blue-300 hover:bg-blue-500/10">
+            <button type="button" onClick={handleClearFilters} className="px-3 py-1.5 rounded-full text-xs font-semibold text-blue-600 dark:text-blue-300 hover:bg-blue-500/10">
+              Clear
+            </button>
+          )}
+          {epicFilter !== 'all' && !hasActiveFilters && (
+            <button type="button" onClick={handleClearFilters} className="px-3 py-1.5 rounded-full text-xs font-semibold text-blue-600 dark:text-blue-300 hover:bg-blue-500/10">
               Clear
             </button>
           )}
         </div>
+        {epics.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2 w-full">
+            <div className="shrink-0 min-w-44">
+              <GlassTooltip label="Filter by epic" position="bottom" className="block w-full">
+                <Dropdown
+                  value={epicFilter}
+                  onChange={handleEpicFilterChange}
+                  searchable
+                  searchPlaceholder="Search epics…"
+                  options={[
+                    { value: 'all', label: 'Epic: All' },
+                    ...epics.map(e => ({
+                      value: e.id,
+                      label: `Epic: ${e.name} (${e.taskCount ?? 0})`
+                    }))
+                  ]}
+                  className={`inline-flex w-full items-center justify-between gap-2 rounded-full px-3.5 py-1.5 text-xs font-medium cursor-pointer ${GLASS_PILL}`}
+                />
+              </GlassTooltip>
+            </div>
+          </div>
+        )}
       </div>
     </section>
   );
