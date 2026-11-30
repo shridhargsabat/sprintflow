@@ -332,3 +332,26 @@ def test_apply_needs_tasks_edit(client):
         headers=_member_headers(client),
     )
     assert allowed.status_code == 201, allowed.text
+
+
+def test_apply_logs_created_trail_entry(client):
+    resp = client.post(
+        "/api/templates",
+        json=_template_payload(name="Trail Probe", title_prefix="[Trail] "),
+    )
+    assert resp.status_code == 201, resp.text
+    tid = resp.json()["id"]
+    try:
+        applied = client.post(
+            f"/api/templates/{tid}/apply", json={"sprint": "Sprint 14"}
+        )
+        assert applied.status_code == 201, applied.text
+        task = applied.json()
+        trail = client.get(f"/api/tasks/{task['id']}/activity")
+        assert trail.status_code == 200, trail.text
+        entries = trail.json()
+        assert len(entries) == 1
+        assert entries[0]["action"] == "created"
+        assert entries[0]["newValue"] == task["title"]
+    finally:
+        client.delete(f"/api/templates/{tid}")

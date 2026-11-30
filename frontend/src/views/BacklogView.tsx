@@ -49,9 +49,11 @@ interface BacklogViewProps {
   onMoveTaskStatus: (taskId: string, status: TaskStatus) => void;
   onPromoteTask: (taskId: string) => void;
   onReorderTask: (taskId: string, beforeId: string | null, afterId: string | null) => void;
+  /** Refresh tasks slice after a bulk apply (BoardApp wires refreshTasks). */
+  onBulkApplied?: () => void;
 }
 
-export default function BacklogView({ tasks, team, sprints, onOpenTask, onOpenDetails, onMoveTaskStatus, onPromoteTask, onReorderTask }: BacklogViewProps) {
+export default function BacklogView({ tasks, team, sprints, onOpenTask, onOpenDetails, onMoveTaskStatus, onPromoteTask, onReorderTask, onBulkApplied }: BacklogViewProps) {
   const [backlogSort, setBacklogSort] = useState<string>('manual');
   const [draggedTaskId, setDraggedTaskId] = useState<string | null>(null);
   const [dropTarget, setDropTarget] = useState<{ rowId: string; pos: DropPosition } | null>(null);
@@ -115,10 +117,11 @@ export default function BacklogView({ tasks, team, sprints, onOpenTask, onOpenDe
     setBulkError(null);
     try {
       await postBulk(body);
-      // Optimistic clear; BoardApp owns task state (untouchable per
-      // conflict rules), so a full reload is the refresh path.
+      // Targeted refresh via the board's tasks slice (fail-soft); full
+      // reload only when the parent didn't wire onBulkApplied.
       setSelected(new Set());
-      window.location.reload();
+      if (onBulkApplied) onBulkApplied();
+      else window.location.reload();
     } catch (e) {
       // Fail-soft: keep the selection, surface the message in the bar.
       setBulkError(e instanceof Error ? e.message : 'Bulk update failed');
