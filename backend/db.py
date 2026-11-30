@@ -2538,3 +2538,133 @@ def create_task_comment(
             status_code=503, detail="Comment was lost to a concurrent reset; please retry"
         )
     return _row_to_comment(row)
+
+
+# ---------- cumulative flow (GET /api/stats/flow) ----------
+
+# task_activity rows store created_at as "YYYY-MM-DD HH:MM:SS" (datetime('now'),
+# UTC); sprint windows are calendar ISO dates — day comparisons use the
+# 10-char date prefix on both sides (no timezone conversion, consistent with
+# how due dates / sprint dates are treated elsewhere).
+FLOW_KNOWN_STATUSES = ("backlog", "todo", "in_progress", "in_review", "done")
+
+
+def _flow_status_bucket(status: Any) -> str:
+    """CFD bucket for a task status: queued todo, inprogress, review, done."""
+    if status == "in_progress":
+        return "inprogress"
+    if status == "in_review":
+        return "review"
+    if status == "done":
+        return "done"
+    # todo + backlog (queued work) + anything unexpected land in todo.
+    return "todo"
+
+
+def _flow_working_days(start_date: str, length_days: int) -> List[str]:
+    """Working-day window (Mon-Fri) for a sprint: length_days ISO dates.
+
+    Mirrors sprint_end_date's weekend roll-forward: a weekend start counts
+    from the following Monday as day 1, so the last day equals endDate.
+    """
+    current = date.fromisoformat(start_date)
+    if current.weekday() == 5:  # Saturday -> Monday
+        current += timedelta(days=2)
+    elif current.weekday() == 6:  # Sunday -> Monday
+        current += timedelta(days=1)
+    days: List[str] = []
+    while len(days) < length_days:
+        if current.weekday() < 5:
+            days.append(current.isoformat())
+        current += timedelta(days=1)
+    return days
+
+
+def _resolve_flow_sprint(
+    conn: sqlite3.Connection, ref: Optional[str]
+) -> Optional[sqlite3.Row]:
+    """Sprint row for an explicit id-or-name ref, else the lifecycle-active
+    sprint (first open, else first by start date — the BoardApp fallback
+    order). Pure reads: unlike list_sprints this never converges or persists
+    statuses, so the stats endpoint stays side-effect-free.
+    """
+    if ref is not None and str(ref).strip() != "":
+        want = str(ref).strip()
+        row = conn.execute(
+            "SELECT * FROM sprints WHERE id = ?", (want,)
+        ).fetchone()
+        if row is None:
+            row = conn.execute(
+                "SELECT * FROM sprints WHERE name = ? COLLATE NOCASE", (want,)
+            ).fetchone()
+        return row
+    rows = conn.execute("SELECT * FROM sprints ORDER BY start_date ASC").fetchall()
+    if not rows:
+        return None
+    for r in rows:
+        if (r["status"] or "planned") == "active":
+            return r
+    for r in rows:
+        if (r["status"] or "planned") != "closed":
+            return r
+    return rows[0]
+
+
+def get_cumulative_flow(
+    sprint: Optional[str] = None, db_path: Optional[str] = None
+) -> Optional[Dict[str, Any]]:
+    """Read-only cumulative-flow stacks for a sprint (GET /api/stats/flow).
+
+    Returns {"sprint": <row_to_sprint>, "days": [{date, todo, inprogress,
+    review, done}, ...]} across the sprint's working-day window, or None for
+    an unknown sprint ref / no sprints at all (the router maps it to 404).
+
+    Derivation (no schema changes): the population is the tasks CURRENTLY in
+    the sprint; per task per day the status is the latest task_activity
+    status entry on-or-before that day, else the task's current status (so
+    pre-first-entry days show the live status). Tasks appear from their
+    creation day (earlier days skip them); backlog counts as queued todo.
+    Trail entries with an unrecognized new_value are skipped defensively so
+    the last known status stands. No LIMIT: unlike the sprint report's
+    newest-N scan, flow history must be complete to reconstruct early days
+    (the scan is still bounded to this sprint's tasks' status rows).
+    """
+    with get_conn(db_path) as conn:
+        conn.executescript(TASK_ACTIVITY_DDL)
+        srow = _resolve_flow_sprint(conn, sprint)
+        if srow is None:
+            return None
+        days = _flow_working_days(srow["start_date"], int(srow["length_days"]))
+        tasks = conn.execute(
+            "SELECT id, status, substr(created_at, 1, 10) AS created_day "
+            "FROM tasks WHERE sprint = ?",
+            (srow["id"],),
+        ).fetchall()
+        moves: Dict[str, List[tuple]] = {}
+        if tasks:
+            ids = [t["id"] for t in tasks]
+            placeholders = ",".join("?" for _ in ids)
+            for row in conn.execute(
+                "SELECT task_id, new_value, substr(created_at, 1, 10) AS entry_day "
+                "FROM task_activity WHERE field = 'status' "
+                f"AND task_id IN ({placeholders}) ORDER BY entry_day ASC, id ASC",
+                ids,
+            ).fetchall():
+                moves.setdefault(row["task_id"], []).append(
+                    (row["entry_day"], row["new_value"])
+                )
+        day_rows: List[Dict[str, Any]] = []
+        for day in days:
+            counts = {"todo": 0, "inprogress": 0, "review": 0, "done": 0}
+            for t in tasks:
+                if (t["created_day"] or "") > day:
+                    continue
+                status = t["status"]
+                for entry_day, new_value in moves.get(t["id"], []):
+                    if entry_day is None or entry_day > day:
+                        break
+                    if new_value in FLOW_KNOWN_STATUSES:
+                        status = new_value
+                counts[_flow_status_bucket(status)] += 1
+            day_rows.append({"date": day, **counts})
+        return {"sprint": row_to_sprint(srow), "days": day_rows}
