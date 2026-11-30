@@ -4,6 +4,26 @@ import { DEFAULT_POINTS_SCALE, STATUS_COLUMNS } from '../constants';
 import { resolveSprintName } from '../utils/sprint';
 import type { BoardImport, BoardLink, SprintConfig, SprintPatch, Task, TaskFormValues, TaskStatus, TeamMember, Toast, ToastType } from '../types';
 
+/** Runtime-only epic id riding on the create payload (P2 epics wiring). */
+export async function patchCreatedTaskEpic(taskId: string, epicId: string | null): Promise<void> {
+  const base = (import.meta.env.VITE_API_URL as string | undefined) || '/api';
+  let token: string | null = null;
+  try {
+    token = localStorage.getItem('sf_token');
+  } catch {
+    token = null;
+  }
+  const res = await fetch(`${base}/tasks/${encodeURIComponent(taskId)}/epic`, {
+    method: 'PATCH',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {})
+    },
+    body: JSON.stringify({ epic_id: epicId })
+  });
+  if (!res.ok) throw new Error(await res.text().catch(() => `Epic update failed (${res.status})`));
+}
+
 export interface UseBoardDeps {
   setTaskModal: (v: { open: boolean; task: Task | null; defaultStatus: TaskStatus }) => void;
   clearFilters: () => void;
@@ -303,6 +323,14 @@ export function useBoard(deps: UseBoardDeps): UseBoard {
         const created = await api.createTask(formValues);
         setTasks(prev => [created, ...prev]);
         showToast(`Created ${created.id}`, 'success');
+        // P2 epics: TaskModal attaches the picked epic as a runtime-only
+        // field; persist it now that the task id exists (fail-soft).
+        const epicId = (formValues as TaskFormValues & { epicId?: string | null }).epicId;
+        if (epicId !== undefined && epicId !== null) {
+          patchCreatedTaskEpic(created.id, epicId).catch(e => {
+            showToast(e instanceof Error ? `Couldn't save epic: ${e.message}` : `Couldn't save epic`, 'error');
+          });
+        }
       }
       deps.setTaskModal({ open: false, task: null, defaultStatus: 'todo' });
     } catch (e) {

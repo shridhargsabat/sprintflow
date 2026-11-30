@@ -11,6 +11,12 @@ from fastapi.responses import JSONResponse
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
 import db
+import bulk
+import epics
+import githubint
+import recurring
+import tasktemplates
+import timetracking
 from routers import auth as auth_router
 from routers import board, demo, settings, sprints, tags, tasks, team, users
 from routers import notifications
@@ -130,3 +136,9 @@ app.include_router(settings.router)
 app.include_router(sprints.router)
 app.include_router(tags.router)
 app.include_router(notifications.router)
+app.include_router(recurring.router)
+app.include_router(timetracking.router)
+app.include_router(githubint.router)
+app.include_router(bulk.router)
+app.include_router(tasktemplates.router)
+app.include_router(epics.router)
