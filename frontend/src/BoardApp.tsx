@@ -2,7 +2,7 @@ import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertCircle } from 'lucide-react';
 import { PRIORITY_META } from './constants';
 import { api } from './api';
-import { useBoard } from './hooks/useBoard';
+import { patchCreatedTaskEpic, useBoard } from './hooks/useBoard';
 import { useDarkMode } from './hooks/useDarkMode';
 import { useHashRoute } from './hooks/useHashRoute';
 // MWG-M22: the 7 interaction-gated modals load on first open, not with the
@@ -17,7 +17,7 @@ const SprintSettingsModal = lazy(() => import('./components/SprintSettingsModal'
 const PointsScaleModal = lazy(() => import('./components/PointsScaleModal').then(m => ({ default: m.PointsScaleModal })));
 import { Toasts } from './components/Toasts';
 import Header from './components/Header';
-import FilterBar from './components/FilterBar';
+import FilterBar, { fetchEpicTaskMap } from './components/FilterBar';
 import DashboardView from './views/DashboardView';
 const KanbanView = lazy(() => import('./views/KanbanView'));
 const BacklogView = lazy(() => import('./views/BacklogView'));
@@ -43,6 +43,11 @@ export default function BoardApp() {
   const [assigneeFilter, setAssigneeFilter] = useState<string>('all');
   const [tagFilter, setTagFilter] = useState<string[]>([]);
   const [searchQuery, setSearchQuery] = useState<string>('');
+  // Epic filter (P2): 'all' = no filtering; the task->epic map loads on
+  // demand and the filter applies only once the map is ready (no flash).
+  const [epicFilter, setEpicFilter] = useState<string>('all');
+  const [epicTaskMap, setEpicTaskMap] = useState<Map<string, string>>(new Map());
+  const [epicMapReady, setEpicMapReady] = useState<boolean>(true);
 
   const [menuOpen, setMenuOpen] = useState<boolean>(false);
   const [taskModal, setTaskModal] = useState<TaskModalState>({ open: false, task: null, defaultStatus: 'todo' });
@@ -66,6 +71,31 @@ export default function BoardApp() {
     setNewMemberName,
     setNewMemberRole
   });
+
+  // Epic filter map loads on demand (below the board declaration: the dep
+  // array reads board.tasks.length, which must be initialized first).
+  useEffect(() => {
+    if (epicFilter === 'all') {
+      setEpicTaskMap(new Map());
+      setEpicMapReady(true);
+      return;
+    }
+    let cancelled = false;
+    setEpicMapReady(false);
+    fetchEpicTaskMap()
+      .then(map => {
+        if (cancelled) return;
+        setEpicTaskMap(map);
+        setEpicMapReady(true);
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setEpicTaskMap(new Map());
+          setEpicMapReady(true);
+        }
+      });
+    return () => { cancelled = true; };
+  }, [epicFilter, board.tasks.length]);
 
   // Default sprint filter follows the lifecycle-active sprint (falling back
   // to the first open sprint, then the first sprint); the 'Sprint 14'
@@ -96,6 +126,7 @@ export default function BoardApp() {
     setAssigneeFilter('all');
     setTagFilter([]);
     setSearchQuery('');
+    setEpicFilter('all');
   };
 
   const filteredTasks = useMemo(() => {
@@ -131,16 +162,17 @@ export default function BoardApp() {
         const hay = [t.id, t.title, t.description, (t.tags ?? []).join(' '), who, t.sprint].join(' ').toLowerCase();
         if (!hay.includes(q)) return false;
       }
+      if (epicFilter !== 'all' && epicMapReady && epicTaskMap.get(t.id) !== epicFilter) return false;
       return true;
     });
-  }, [board.tasks, board.sprints, sprintFilter, priorityFilter, assigneeFilter, tagFilter, searchQuery]);
+  }, [board.tasks, board.sprints, sprintFilter, priorityFilter, assigneeFilter, tagFilter, searchQuery, epicFilter, epicTaskMap, epicMapReady]);
 
   const allBacklogTasks = useMemo(
     () => board.tasks.filter(t => t.status === 'backlog').sort((a, b) => PRIORITY_META[b.priority].weight - PRIORITY_META[a.priority].weight),
     [board.tasks]
   );
 
-  const hasActiveFilters = priorityFilter !== 'all' || assigneeFilter !== 'all' || tagFilter.length > 0 || searchQuery.trim() !== '' || sprintFilter !== defaultSprintFilter;
+  const hasActiveFilters = priorityFilter !== 'all' || assigneeFilter !== 'all' || tagFilter.length > 0 || searchQuery.trim() !== '' || sprintFilter !== defaultSprintFilter || epicFilter !== 'all';
 
   const openTaskModal = (task: Task | null, defaultStatus: TaskStatus): void => {
     setTaskModal({ open: true, task, defaultStatus });
@@ -190,6 +222,13 @@ export default function BoardApp() {
         createdId = created.id;
         await api.addTaskLink(parentId, created.id, 'subtask');
         board.showToast(`Created subtask ${created.id}`, 'success');
+        // P2 epics: persist a picked epic on subtask-create too (fail-soft).
+        const epicId = (values as TaskFormValues & { epicId?: string | null }).epicId;
+        if (epicId !== undefined && epicId !== null) {
+          patchCreatedTaskEpic(created.id, epicId).catch(e => {
+            board.showToast(e instanceof Error ? `Couldn't save epic: ${e.message}` : `Couldn't save epic`, 'error');
+          });
+        }
       } catch (e) {
         const msg = e instanceof Error ? e.message : 'Failed to create subtask';
         // HG-11: created-but-unlinked is a different failure than not-created.
@@ -267,6 +306,8 @@ export default function BoardApp() {
           team={board.team}
           hasActiveFilters={hasActiveFilters}
           onClearFilters={clearFilters}
+          epicFilter={epicFilter}
+          onEpicFilterChange={setEpicFilter}
         />
         )}
 
