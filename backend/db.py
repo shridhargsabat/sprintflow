@@ -898,6 +898,7 @@ def row_to_sprint(row: sqlite3.Row) -> Dict[str, Any]:
 
 def list_sprints(db_path: Optional[str] = None) -> List[Dict[str, Any]]:
     with get_conn(db_path) as conn:
+        _converge_sprint_statuses(conn)  # date-driven statuses, committed with the read
         rows = conn.execute("SELECT * FROM sprints ORDER BY start_date ASC").fetchall()
         return [row_to_sprint(r) for r in rows]
 
@@ -982,6 +983,33 @@ def _ensure_single_active(conn: sqlite3.Connection) -> None:
     )
 
 
+def _converge_sprint_statuses(conn: sqlite3.Connection) -> None:
+    """Date-driven status convergence (idempotent).
+
+    Runs on every sprint-list read and at boot: sprints whose working-day
+    window ended before today become 'closed' whatever the stored flag was,
+    then the usual single-active rule activates the container-of-today when
+    no sprint is left active. Status labels only — tasks are never moved
+    (no rollover), and 'closed' is never resurrected.
+    """
+    rows = conn.execute(
+        "SELECT id, start_date, length_days, status FROM sprints ORDER BY start_date ASC"
+    ).fetchall()
+    if not rows:
+        return
+    today = date.today().isoformat()
+    for r in rows:
+        if r["status"] == "closed":
+            continue
+        try:
+            end = sprint_end_date(r["start_date"], int(r["length_days"]))
+        except (ValueError, TypeError):
+            continue
+        if end < today:
+            conn.execute("UPDATE sprints SET status = 'closed' WHERE id = ?", (r["id"],))
+    _ensure_single_active(conn)
+
+
 def _migrate_sprint_status(conn: sqlite3.Connection) -> None:
     """Schema + data migration for the sprint lifecycle (idempotent).
 
@@ -994,7 +1022,7 @@ def _migrate_sprint_status(conn: sqlite3.Connection) -> None:
             "ALTER TABLE sprints ADD COLUMN status TEXT NOT NULL DEFAULT 'planned' "
             "CHECK(status IN ('planned', 'active', 'closed'))"
         )
-    _ensure_single_active(conn)
+    _converge_sprint_statuses(conn)
     conn.execute(SINGLE_ACTIVE_INDEX_DDL)
 
 
