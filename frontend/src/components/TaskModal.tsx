@@ -4,8 +4,9 @@ import Calendar from './Calendar';
 import { Modal } from './Modal';
 import { EyebrowBadge } from './EyebrowBadge';
 import { ErrorBanner } from './ErrorBanner';
-import { api, type Tag, type UserDirectoryEntry } from '../api';
+import { api, type Tag, type TaskTemplate, type UserDirectoryEntry } from '../api';
 import { usePermissions } from '../auth/usePermissions';
+import { TemplatesModal } from './TemplatesModal';
 import { GLASS_PILL, DEFAULT_POINTS_SCALE, STATUS_COLUMNS } from '../constants';
 import { resolveSprintName } from '../utils/sprint';
 import type { AssigneeRef, AssigneeType, SprintConfig, Task, TaskFormValues, TaskPriority, TaskStatus, TeamMember } from '../types';
@@ -127,6 +128,12 @@ export function TaskModal({ task, defaultStatus, defaultSprint, sprints, team, p
   const [epicId, setEpicId] = useState<string>('');
   const [epicInitial, setEpicInitial] = useState<string | null>(null);
   const [epicsFailed, setEpicsFailed] = useState<boolean>(false);
+  const [templates, setTemplates] = useState<TaskTemplate[]>([]);
+  const [templatesFailed, setTemplatesFailed] = useState<boolean>(false);
+  const [templateRefresh, setTemplateRefresh] = useState<number>(0);
+  const [showTemplates, setShowTemplates] = useState<boolean>(false);
+  // tasks.delete is held by admin+lead only — the lead+ gate (mirrors the API).
+  const canManageTemplates = can('tasks.delete');
 
   // Fail-soft: if the tag master cannot load, fall back to a free-text input.
   useEffect(() => {
@@ -167,6 +174,27 @@ export function TaskModal({ task, defaultStatus, defaultSprint, sprints, team, p
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Fail-soft: template picker hidden when the list cannot load (create mode only).
+  useEffect(() => {
+    if (task) return;
+    let cancelled = false;
+    api.listTemplates()
+      .then(ts => { if (!cancelled) { setTemplates(ts); setTemplatesFailed(false); } })
+      .catch(() => { if (!cancelled) setTemplatesFailed(true); });
+    return () => { cancelled = true; };
+  }, [task, templateRefresh]);
+
+  const handleSelectTemplate = (idStr: string): void => {
+    const tpl = templates.find(t => String(t.id) === idStr);
+    if (!tpl) return;
+    // Fill the form only — the user still reviews and submits explicitly.
+    setTitle(tpl.title_prefix);
+    setDescription(tpl.description);
+    setPoints(Number(tpl.points) || defaultPointsFor(scale));
+    setPriority(tpl.priority);
+    setTags([...tpl.tags]);
+  };
 
   const handleCreateMember = async (name: string): Promise<DropdownOption | null> => {
     setPickerError(null);
@@ -247,6 +275,7 @@ export function TaskModal({ task, defaultStatus, defaultSprint, sprints, team, p
     epics?.find(e => e.id === epicId)?.color ?? null;
 
   return (
+    <>
     <Modal
       onClose={onClose}
       labelledBy="task-modal-title"
@@ -259,6 +288,25 @@ export function TaskModal({ task, defaultStatus, defaultSprint, sprints, team, p
       }
     >
       <form onSubmit={handleSubmit} className="space-y-4">
+          {!task && !templatesFailed && templates.length > 0 && (
+            <div>
+              <div className="flex items-center justify-between mb-1">
+                <label id="task-template-label" htmlFor="task-template" className="block text-xs font-semibold">Start from template</label>
+                {canManageTemplates && (
+                  <button type="button" onClick={() => setShowTemplates(true)} className="text-[11px] font-semibold text-blue-600 dark:text-blue-400 hover:underline">Manage</button>
+                )}
+              </div>
+              <Dropdown
+                id="task-template"
+                labelledBy="task-template-label"
+                value=""
+                onChange={handleSelectTemplate}
+                options={templates.map(t => ({ value: String(t.id), label: t.name }))}
+                placeholder="No template — blank task"
+                className="inline-flex w-full items-center justify-between gap-2 rounded-2xl px-3 py-2 text-base md:text-xs pointer-coarse:min-h-[44px] bg-slate-900/[0.05] dark:bg-black/25 backdrop-blur-xl border border-white/60 dark:border-white/[0.14] shadow-[inset_0_2px_8px_rgba(15,23,42,0.10),inset_0_-1px_0_rgba(255,255,255,0.55)] dark:shadow-[inset_0_2px_8px_rgba(0,0,0,0.4)] outline-none transition focus:border-blue-400/60 focus-visible:ring-2 focus-visible:ring-blue-500/50 field-text"
+              />
+            </div>
+          )}
           <div>
             <label htmlFor="task-title" className="block text-xs font-semibold mb-1">Task Title (What) *</label>
             <input id="task-title" type="text" required value={title} onChange={e => setTitle(e.target.value)} className="w-full px-3.5 py-2.5 rounded-2xl text-base md:text-sm bg-slate-900/[0.05] dark:bg-black/25 backdrop-blur-xl border border-white/60 dark:border-white/[0.14] shadow-[inset_0_2px_8px_rgba(15,23,42,0.10),inset_0_-1px_0_rgba(255,255,255,0.55)] dark:shadow-[inset_0_2px_8px_rgba(0,0,0,0.4)] outline-none transition focus:border-blue-400/60 focus-visible:ring-2 focus-visible:ring-blue-500/50 field-text" />
@@ -436,5 +484,12 @@ export function TaskModal({ task, defaultStatus, defaultSprint, sprints, team, p
           </div>
         </form>
     </Modal>
+    {showTemplates && (
+      <TemplatesModal
+        onClose={() => setShowTemplates(false)}
+        onChanged={() => setTemplateRefresh(n => n + 1)}
+      />
+    )}
+    </>
   );
 }
