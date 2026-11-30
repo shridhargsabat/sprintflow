@@ -1,3 +1,5 @@
+import plugin from 'tailwindcss/plugin';
+
 export default {
   darkMode: 'class',
   content: ['./index.html', './src/**/*.{js,jsx,ts,tsx}'],
@@ -20,5 +22,10 @@ export default {
       }
     }
   },
-  plugins: []
+  plugins: [
+    // MWG-M19: touch-target sizing keyed to input type, not viewport width.
+    plugin(({ addVariant }) => {
+      addVariant('pointer-coarse', '@media (pointer: coarse)');
+    })
+  ]
 };

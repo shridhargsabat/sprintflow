@@ -2,8 +2,21 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
     <title>SprintFlow — Sprint Dashboard & Kanban</title>
+    <script>
+      // MWG-M20: pre-paint theme init (mirrors useDarkMode): stored choice wins,
+      // otherwise follow the OS. Runs before first paint to avoid a light flash.
+      (function () {
+        try {
+          var stored = localStorage.getItem('sprintflow:dark-mode');
+          var dark = stored ? stored === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches;
+          if (dark) document.documentElement.classList.add('dark');
+          document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
+        } catch (e) { /* private mode: stay light */ }
+      })();
+    </script>
   </head>
   <body class="bg-slate-50 dark:bg-slate-950">
     <div id="root"></div>

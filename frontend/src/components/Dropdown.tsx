@@ -129,7 +129,7 @@ export default function Dropdown(props: DropdownProps): React.JSX.Element {
     const rowH = isSmall ? 44 : 36;
     const groupCount = new Set(visibleOptions.map((o) => o.group).filter(Boolean)).size;
     const listH = visibleOptions.length === 0 ? 40 : visibleOptions.length * rowH + groupCount * 24;
-    // Must mirror the responsive ul caps below (38vh small, max-h-56/60 desktop).
+    // Must mirror the responsive ul caps below (38dvh small, max-h-56/60 desktop).
     const listCapPx = isSmall ? window.innerHeight * 0.38 : searchable ? 224 : 240;
     const chrome = searchable ? 64 + (multi || canCreate ? 52 : 0) : 12;
     const estH = Math.min(listH, listCapPx) + chrome;
@@ -471,7 +471,7 @@ export default function Dropdown(props: DropdownProps): React.JSX.Element {
               tabIndex={-1}
               onKeyDown={onListKeyDown}
               style={menuPos.listMaxH != null ? { maxHeight: menuPos.listMaxH } : undefined}
-              className="max-h-[38vh] md:max-h-56 overflow-y-auto scroll-slim outline-none"
+              className="max-h-[38dvh] md:max-h-56 overflow-y-auto scroll-slim outline-none"
             >
               {renderMenuItems()}
             </ul>
@@ -509,7 +509,7 @@ export default function Dropdown(props: DropdownProps): React.JSX.Element {
               menuRef.current = el;
             }}
             style={{ top: menuPos.top, left: menuPos.left, width: menuPos.width, ...(menuPos.listMaxH != null ? { maxHeight: menuPos.listMaxH } : {}) }}
-            className={`lg-dropdown ${GLASS_PANEL} fixed z-[100] max-h-[38vh] md:max-h-60 overflow-y-auto scroll-slim rounded-2xl p-1.5 outline-none ${menuClassName ?? ''}`}
+            className={`lg-dropdown ${GLASS_PANEL} fixed z-[100] max-h-[38dvh] md:max-h-60 overflow-y-auto scroll-slim rounded-2xl p-1.5 outline-none ${menuClassName ?? ''}`}
           >
             {renderMenuItems()}
           </ul>

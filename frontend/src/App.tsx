@@ -13,7 +13,7 @@ function AppGate() {
 
   if (loading) {
     return (
-      <div className="min-h-screen relative overflow-hidden flex items-center justify-center bg-[#f3f5fa] dark:bg-[#050814]">
+      <div className="min-h-dvh relative overflow-hidden flex items-center justify-center bg-[#f3f5fa] dark:bg-[#050814]">
         <div className="fixed inset-0 pointer-events-none overflow-hidden">
           <div className="lg-orb-a absolute -top-32 -left-24 w-[520px] h-[520px] rounded-full bg-sky-300/60 dark:bg-blue-600/25 blur-[110px]" />
           <div className="lg-orb-b absolute top-16 right-[-80px] w-[480px] h-[480px] rounded-full bg-violet-300/60 dark:bg-indigo-600/25 blur-[120px]" />
@@ -27,7 +27,7 @@ function AppGate() {
   return (
     <Suspense
       fallback={
-        <div className="min-h-screen relative overflow-hidden flex items-center justify-center bg-[#f3f5fa] dark:bg-[#050814]">
+        <div className="min-h-dvh relative overflow-hidden flex items-center justify-center bg-[#f3f5fa] dark:bg-[#050814]">
           <div className="text-sm font-medium text-slate-500 dark:text-slate-400">Loading workspace…</div>
         </div>
       }
