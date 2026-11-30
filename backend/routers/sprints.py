@@ -19,6 +19,13 @@ def get_sprints(
     return db.list_sprints()
 
 
+@router.get("/sprints/velocity")
+def get_sprint_velocity(
+    _user: Dict[str, Any] = Depends(auth.get_current_user),
+) -> List[Dict[str, Any]]:
+    return db.list_sprint_velocity()
+
+
 @router.get("/sprints/{sprint_id}/report")
 def get_sprint_report(
     sprint_id: str,
