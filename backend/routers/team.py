@@ -71,6 +71,21 @@ AVATAR_COLORS = [
 ]
 
 
+def _has_capacity_col(conn: sqlite3.Connection) -> bool:
+    """D-M9: PRAGMA guard so team writes stay safe on legacy files."""
+    return any(
+        r[1] == "capacity_points"
+        for r in conn.execute("PRAGMA table_info(team_members)").fetchall()
+    )
+
+
+def _member_select_cols(conn: sqlite3.Connection) -> str:
+    base = "id, name, role, color, user_id AS userId"
+    if _has_capacity_col(conn):
+        return base + ", capacity_points"
+    return base + ", NULL AS capacity_points"
+
+
 @router.get("/team")
 def get_team(
     _user: Dict[str, Any] = Depends(auth.require_permissions("team.view")),
@@ -90,15 +105,21 @@ def add_member(
         name = _require_nonblank_name(payload.name)
         user_id = _resolve_user_id(payload.userId, conn=conn)
         try:
-            conn.execute(
-                "INSERT INTO team_members (id, name, role, color, user_id) VALUES (?, ?, ?, ?, ?)",
-                (member_id, name, payload.role.strip() or "Engineer", color, user_id),
-            )
+            if _has_capacity_col(conn):
+                conn.execute(
+                    "INSERT INTO team_members (id, name, role, color, user_id, capacity_points) VALUES (?, ?, ?, ?, ?, ?)",
+                    (member_id, name, payload.role.strip() or "Engineer", color, user_id, payload.capacity_points),
+                )
+            else:
+                conn.execute(
+                    "INSERT INTO team_members (id, name, role, color, user_id) VALUES (?, ?, ?, ?, ?)",
+                    (member_id, name, payload.role.strip() or "Engineer", color, user_id),
+                )
         except sqlite3.IntegrityError:
             raise HTTPException(
                 status_code=409, detail="User already linked to another member"
             )
-        row = conn.execute("SELECT id, name, role, color, user_id AS userId FROM team_members WHERE id = ?", (member_id,)).fetchone()
+        row = conn.execute(f"SELECT {_member_select_cols(conn)} FROM team_members WHERE id = ?", (member_id,)).fetchone()
         return _member_with_link(dict(row))
 
 
@@ -115,7 +136,9 @@ def update_member(
     _user: Dict[str, Any] = Depends(auth.require_permissions("team.manage")),
 ) -> Dict[str, Any]:
     with db.get_conn() as conn:
-        existing = conn.execute("SELECT color, user_id FROM team_members WHERE id = ?", (member_id,)).fetchone()
+        has_cap = _has_capacity_col(conn)
+        cap_sel = "capacity_points" if has_cap else "NULL AS capacity_points"
+        existing = conn.execute(f"SELECT color, user_id, {cap_sel} FROM team_members WHERE id = ?", (member_id,)).fetchone()
         if not existing:
             raise HTTPException(status_code=404, detail="Member not found")
         name = _require_nonblank_name(payload.name)
@@ -126,16 +149,28 @@ def update_member(
             )
         else:
             user_id = existing["user_id"]
+        # PUT-as-PATCH for capacity too: omitted keeps the stored value;
+        # explicit null clears to NULL.
+        if "capacity_points" in payload.model_fields_set:
+            capacity_points = payload.capacity_points
+        else:
+            capacity_points = existing["capacity_points"]
         try:
-            conn.execute(
-                "UPDATE team_members SET name = ?, role = ?, color = ?, user_id = ? WHERE id = ?",
-                (name, payload.role.strip() or "Engineer", payload.color or existing["color"], user_id, member_id),
-            )
+            if has_cap:
+                conn.execute(
+                    "UPDATE team_members SET name = ?, role = ?, color = ?, user_id = ?, capacity_points = ? WHERE id = ?",
+                    (name, payload.role.strip() or "Engineer", payload.color or existing["color"], user_id, capacity_points, member_id),
+                )
+            else:
+                conn.execute(
+                    "UPDATE team_members SET name = ?, role = ?, color = ?, user_id = ? WHERE id = ?",
+                    (name, payload.role.strip() or "Engineer", payload.color or existing["color"], user_id, member_id),
+                )
         except sqlite3.IntegrityError:
             raise HTTPException(
                 status_code=409, detail="User already linked to another member"
             )
-        row = conn.execute("SELECT id, name, role, color, user_id AS userId FROM team_members WHERE id = ?", (member_id,)).fetchone()
+        row = conn.execute(f"SELECT {_member_select_cols(conn)} FROM team_members WHERE id = ?", (member_id,)).fetchone()
         return _member_with_link(dict(row))
 
 

@@ -192,16 +192,15 @@ def test_load_empty_sprint_zeros(client):
 def test_load_zero_capacity_edge_whitebox(tmp_path):
     """A stored member capacity of 0 is surfaced as 0 (never None, never a crash).
 
-    No capacity column ships yet, so the report joins it defensively: this
-    replays a future team_members.capacity column in a scratch DB and proves
-    the zero edge flows through the real report path.
+    D-M9 ships team_members.capacity_points: this stamps a 0 directly on the
+    shipped column in a scratch DB and proves the zero edge flows through
+    the real report path.
     """
     scratch = str(tmp_path / "capacity.db")
     db_lib.init_db(scratch)  # seeds samples (SPRINTFLOW_SEED_SAMPLES=1 in tests)
     conn = sqlite3.connect(scratch)
     try:
-        conn.execute("ALTER TABLE team_members ADD COLUMN capacity INTEGER NULL")
-        conn.execute("UPDATE team_members SET capacity = 0 WHERE id = 'm1'")
+        conn.execute("UPDATE team_members SET capacity_points = 0 WHERE id = 'm1'")
         conn.commit()
     finally:
         conn.close()

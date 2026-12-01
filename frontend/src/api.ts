@@ -224,6 +224,8 @@ export interface MemberPayload {
   role?: string;
   color?: string;
   userId?: number | null;
+  /** D-M9: story-point capacity; null clears, omitted keeps (PUT). */
+  capacity_points?: number | null;
 }
 
 /** HG-16: import result carries the backend warnings[] (unknown-user
