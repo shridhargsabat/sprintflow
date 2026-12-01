@@ -11,6 +11,7 @@ from fastapi.responses import JSONResponse
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
 import db
+import burndown
 import bulk
 import epics
 import githubint
@@ -136,6 +137,7 @@ app.include_router(settings.router)
 app.include_router(sprints.router)
 app.include_router(tags.router)
 app.include_router(notifications.router)
+app.include_router(burndown.router)
 app.include_router(recurring.router)
 app.include_router(timetracking.router)
 app.include_router(githubint.router)

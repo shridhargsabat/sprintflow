@@ -1,4 +1,4 @@
-import type { BoardImport, FlowStats, SprintConfig, SprintPatch, SprintReport, SprintStatus, SprintTimeTotals, Task, TaskActivityEntry, TaskComment, TaskLink, TaskLinkKind, TaskPRLink, TaskPayload, TaskPriority, TaskStatus, TeamMember, TimeEntry } from './types';
+import type { BoardImport, FlowStats, SprintBurndown, SprintConfig, SprintPatch, SprintReport, SprintStatus, SprintTimeTotals, Task, TaskActivityEntry, TaskComment, TaskLink, TaskLinkKind, TaskPRLink, TaskPayload, TaskPriority, TaskStatus, TeamMember, TimeEntry } from './types';
 
 export type { SprintStatus };
 
@@ -334,6 +334,8 @@ export const api = {
     request<SprintTimeTotals>(`/sprints/${encodeURIComponent(id)}/time-totals`),
   getFlowStats: (sprint?: string): Promise<FlowStats> =>
     request<FlowStats>(sprint ? `/stats/flow?sprint=${encodeURIComponent(sprint)}` : '/stats/flow'),
+  getSprintBurndown: (id: string): Promise<SprintBurndown> =>
+    request<SprintBurndown>(`/sprints/${encodeURIComponent(id)}/burndown`),
 
   login: (email: string, password: string): Promise<LoginResponse> =>
     request<LoginResponse>('/auth/login', {
