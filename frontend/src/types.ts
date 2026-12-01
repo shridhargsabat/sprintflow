@@ -11,6 +11,8 @@ export interface TeamMember {
   color: string;
   userId?: number | null;
   linkedUser?: { name: string; email: string } | null;
+  /** Per-member sprint capacity in story points (D-M9); null/undefined = unset. */
+  capacity_points?: number | null;
 }
 
 export type AssigneeType = 'member' | 'user';

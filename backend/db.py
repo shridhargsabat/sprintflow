@@ -83,7 +83,8 @@ def init_db(db_path: Optional[str] = None) -> None:
                 name TEXT NOT NULL,
                 role TEXT NOT NULL DEFAULT 'Engineer',
                 color TEXT NOT NULL DEFAULT 'bg-indigo-600',
-                user_id INTEGER NULL UNIQUE REFERENCES users(id) ON DELETE SET NULL
+                user_id INTEGER NULL UNIQUE REFERENCES users(id) ON DELETE SET NULL,
+                capacity_points INTEGER NULL
             );
             """
             + TASKS_TABLE_DDL
@@ -200,6 +201,9 @@ def init_db(db_path: Optional[str] = None) -> None:
         cols = [r[1] for r in conn.execute("PRAGMA table_info(team_members)").fetchall()]
         if "user_id" not in cols:
             conn.execute("ALTER TABLE team_members ADD COLUMN user_id INTEGER NULL REFERENCES users(id) ON DELETE SET NULL")
+        # Member capacity (D-M9): nullable per-member sprint capacity in
+        # story points; purely additive (unset reads NULL -> ~13pt fallback).
+        _migrate_team_capacity(conn)
         # Manual ranking (additive only): tasks.rank REAL NULL. Runs BEFORE
         # the tag/assignee migrations so a legacy table rebuild (which
         # recreates tasks from TASKS_TABLE_DDL) keeps the new column, and
@@ -1422,6 +1426,19 @@ def _migrate_sprint_commitment_snapshot(conn: sqlite3.Connection) -> None:
         conn.execute("ALTER TABLE sprints ADD COLUMN committed_points_snapshot INTEGER NULL")
 
 
+def _migrate_team_capacity(conn: sqlite3.Connection) -> None:
+    """Additive migration: team_members.capacity_points (D-M9).
+
+    Idempotent + PRAGMA-guarded: legacy DBs gain the INTEGER NULL column
+    via ALTER; fresh DBs already carry it in the CREATE TABLE script. No
+    backfill — pre-existing members read NULL (unset) and the dashboard
+    keeps its ~13pt heuristic fallback until a capacity is saved.
+    """
+    cols = [r[1] for r in conn.execute("PRAGMA table_info(team_members)").fetchall()]
+    if "capacity_points" not in cols:
+        conn.execute("ALTER TABLE team_members ADD COLUMN capacity_points INTEGER NULL")
+
+
 def _migrate_task_activity_points(conn: sqlite3.Connection) -> None:
     """Additive migration: task_activity.points (D-M3).
 
@@ -1736,9 +1753,9 @@ def _sprint_load(
     assignee (members and login users alike; multi-assignee tasks credit full
     points to each assignee). capacity joins the member's team capacity where
     the assignee matches a member — None for users and whenever no member
-    capacity is stored (no capacity column exists yet, so the read is
-    PRAGMA-guarded and forward-compatible: a future team_members.capacity
-    column is picked up with zero code change, and an explicit 0 stays 0 —
+    capacity is stored (the read is PRAGMA-guarded and NULL-safe: legacy
+    files without team_members.capacity_points yield None, a bare `capacity`
+    column is honored only as a legacy fallback, and an explicit 0 stays 0 —
     never confused with None, and never a divisor here).
 
     Ghost-free: assignee rows whose member/user row is gone are skipped.
@@ -1746,9 +1763,16 @@ def _sprint_load(
     """
     member_cols = [r[1] for r in conn.execute("PRAGMA table_info(team_members)").fetchall()]
     capacities: Dict[str, Any] = {}
-    if "capacity" in member_cols:
-        for r in conn.execute("SELECT id, capacity FROM team_members").fetchall():
-            capacities[str(r["id"])] = r["capacity"]
+    # D-M9: capacity_points is the shipped column; a bare `capacity` column
+    # (forward-compat probe shape) is honored only as a legacy fallback.
+    cap_col = (
+        "capacity_points" if "capacity_points" in member_cols
+        else "capacity" if "capacity" in member_cols
+        else None
+    )
+    if cap_col is not None:
+        for r in conn.execute(f"SELECT id, {cap_col} FROM team_members").fetchall():
+            capacities[str(r["id"])] = r[cap_col]
     rows = conn.execute(
         """
         SELECT ta.member_id, ta.user_id, t.points,
@@ -2006,8 +2030,16 @@ def list_sprint_velocity(db_path: Optional[str] = None) -> List[Dict[str, Any]]:
 
 def list_team(db_path: Optional[str] = None) -> List[Dict[str, Any]]:
     with get_conn(db_path) as conn:
+        # D-M9: NULL-safe on legacy files that predate the capacity column
+        # (init_db migrates them, but direct reads must never 500).
+        member_cols = [r[1] for r in conn.execute("PRAGMA table_info(team_members)").fetchall()]
+        cap_select = (
+            "m.capacity_points AS capacity_points"
+            if "capacity_points" in member_cols
+            else "NULL AS capacity_points"
+        )
         rows = conn.execute(
-            """SELECT m.id, m.name, m.role, m.color, m.user_id AS userId,
+            f"""SELECT m.id, m.name, m.role, m.color, m.user_id AS userId, {cap_select},
                       u.name AS linkName, u.email AS linkEmail
                FROM team_members m LEFT JOIN users u ON u.id = m.user_id
                ORDER BY m.rowid ASC"""

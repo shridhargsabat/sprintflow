@@ -52,6 +52,8 @@ interface EditDraft {
   color: string;
   /** '' = no linked login */
   userId: string;
+  /** '' = unset capacity (dashboard falls back to the ~13pt baseline) */
+  capacity: string;
 }
 
 interface BulkReport {
@@ -66,7 +68,8 @@ function draftFrom(member: TeamMember): EditDraft {
     // L6: preserve the stored avatar color even when it is outside the
     // palette (seed -600 tokens) — the swatch row renders it as "current".
     color: member.color && member.color.trim() !== '' ? member.color : MEMBER_COLORS[0],
-    userId: member.userId != null ? String(member.userId) : ''
+    userId: member.userId != null ? String(member.userId) : '',
+    capacity: member.capacity_points != null ? String(member.capacity_points) : ''
   };
 }
 
@@ -114,7 +117,7 @@ export function TeamModal({ team, tasks, newMemberName, newMemberRole, onNameCha
 
   const [query, setQuery] = useState<string>('');
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [draft, setDraft] = useState<EditDraft>({ name: '', role: '', color: MEMBER_COLORS[0], userId: '' });
+  const [draft, setDraft] = useState<EditDraft>({ name: '', role: '', color: MEMBER_COLORS[0], userId: '', capacity: '' });
   const [savingId, setSavingId] = useState<string | null>(null);
   const [rowErrors, setRowErrors] = useState<Record<string, string>>({});
   const [pendingDelete, setPendingDelete] = useState<TeamMember | null>(null);
@@ -193,6 +196,16 @@ export function TeamModal({ team, tasks, newMemberName, newMemberRole, onNameCha
       setRowErrors(prev => ({ ...prev, [member.id]: 'Name is required' }));
       return;
     }
+    // D-M9: empty = unset (clears to NULL); otherwise a whole number >= 0.
+    const capRaw = draft.capacity.trim();
+    let capacity_points: number | null = null;
+    if (capRaw !== '') {
+      if (!/^\d+$/.test(capRaw)) {
+        setRowErrors(prev => ({ ...prev, [member.id]: 'Capacity must be a whole number ≥ 0 (or empty for unset)' }));
+        return;
+      }
+      capacity_points = Number(capRaw);
+    }
     setSavingId(member.id);
     setRowErrors(prev => {
       if (!(member.id in prev)) return prev;
@@ -206,7 +219,8 @@ export function TeamModal({ team, tasks, newMemberName, newMemberRole, onNameCha
         name,
         role: draft.role.trim(),
         color: draft.color,
-        userId: draft.userId === '' ? null : Number(draft.userId)
+        userId: draft.userId === '' ? null : Number(draft.userId),
+        capacity_points
       });
       setEditingId(null);
     } catch (e) {
@@ -385,6 +399,19 @@ export function TeamModal({ team, tasks, newMemberName, newMemberRole, onNameCha
                             disabled={isSaving}
                             className={`w-24 ${FIELD_INPUT}`}
                           />
+                          <input
+                            type="number"
+                            inputMode="numeric"
+                            min={0}
+                            step={1}
+                            value={draft.capacity}
+                            onChange={e => setDraft(d => ({ ...d, capacity: e.target.value }))}
+                            placeholder="Cap pts"
+                            aria-label="Capacity (story points, empty = unset)"
+                            title="Sprint capacity in story points — empty means unset"
+                            disabled={isSaving}
+                            className={`w-20 ${FIELD_INPUT}`}
+                          />
                         </div>
                         <div className="flex items-center gap-2 flex-wrap">
                           {linkUsers !== null && (
@@ -426,6 +453,11 @@ export function TeamModal({ team, tasks, newMemberName, newMemberRole, onNameCha
                             {m.role || 'No role'}{link ? ` · ${link}` : ''}
                           </div>
                         </div>
+                        {m.capacity_points != null && (
+                          <span className="shrink-0 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-blue-500/15 text-blue-700 dark:text-blue-300 border border-blue-400/30">
+                            cap {m.capacity_points} pts
+                          </span>
+                        )}
                         {count !== null && (
                           <span className="shrink-0 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-500/15 text-slate-600 dark:text-slate-300 border border-white/40 dark:border-white/10">
                             {count} {count === 1 ? 'task' : 'tasks'}
