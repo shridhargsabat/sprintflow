@@ -19,7 +19,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from auth import require_permissions
-from db import ACTIVITY_ACTION_CREATED, get_conn, log_activity
+from db import ACTIVITY_ACTION_CREATED, get_conn, log_activity, require_target_sprint_open
 
 router = APIRouter(prefix="/api")
 
@@ -425,6 +425,8 @@ def apply_template(
     with get_conn() as conn:
         ensure_schema(conn)
         tpl = _get_template_or_404(conn, template_id)
+        # D-M2 parity with task create: closed targets are rejected.
+        require_target_sprint_open(conn, sprint)
         tags = _validate_tag_names(conn, tpl["tags"])
         _require_points_in_scale(conn, tpl["points"])
         title = tpl["title_prefix"].strip() or tpl["name"]

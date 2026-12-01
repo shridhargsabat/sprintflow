@@ -15,6 +15,7 @@ import DueDigest from '../components/DueDigest';
 import { PRIORITY_META, GLASS_PANEL, GLASS_SUBCARD, GLASS_PILL, todayISO } from '../constants';
 import { getInitials, formatShortDate, getDueMeta, workingDaysBetween } from '../utils/format';
 import { resolveSprintName } from '../utils/sprint';
+import { usePermissions } from '../auth/usePermissions';
 
 // MWG-M23: recharts-backed sections (Priority Mix, Burndown, Cumulative Flow)
 // load on idle after first paint; KPIs/lists above and below stay eager.
@@ -36,6 +37,8 @@ export interface DashboardViewProps {
   onOpenBacklog: () => void;
   onSelectAssignee: (memberId: string) => void;
   onOpenTeam: () => void;
+  /** True when sprint/assignee/priority/tag/search/epic filters narrow `tasks` (scope labels). */
+  filtersActive?: boolean;
 }
 
 // MWG-M23: fixed-height skeleton matching the three chart cells' grid
@@ -80,8 +83,11 @@ export default function DashboardView({
   onOpenKanban,
   onOpenBacklog,
   onSelectAssignee,
-  onOpenTeam
+  onOpenTeam,
+  filtersActive = false
 }: DashboardViewProps) {
+  const { can } = usePermissions();
+  const canEdit = can('tasks.edit');
   const kpis = useMemo(() => {
     const totalTasks = tasks.length;
     const doneTasks = tasks.filter(t => t.status === 'done').length;
@@ -205,6 +211,7 @@ export default function DashboardView({
       .slice(0, 6),
     [tasks]
   );
+  const openDeadlineCount = useMemo(() => tasks.filter(t => t.status !== 'done').length, [tasks]);
 
   return (
     <div className="grid grid-cols-1 md:grid-cols-6 lg:grid-cols-12 gap-5">
@@ -240,8 +247,8 @@ export default function DashboardView({
                 <span className="text-xs text-white/80 ml-1.5">completed</span>
               </div>
               <div className="text-right">
-                <span className="text-sm font-semibold">{commitment.done} / {commitment.total} pts</span>
-                <p className="text-[11px] text-white/75">{kpis.doneTasks} of {kpis.totalTasks} tasks done</p>
+                <span className="text-sm font-semibold">{commitment.done} / {commitment.total} pts{filtersActive && reportForView ? ' (sprint-wide)' : ''}</span>
+                <p className="text-[11px] text-white/75">{kpis.doneTasks} of {kpis.totalTasks} tasks done{filtersActive ? ' (in view)' : ''}</p>
               </div>
             </div>
             <div data-testid="commitment-bar" role="progressbar" aria-valuenow={commitment.pct} aria-valuemin={0} aria-valuemax={100} aria-label="Sprint commitment: completed versus committed points" title={`${commitment.done} of ${commitment.total} committed points completed`} className="w-full h-3 rounded-full bg-black/15 p-0.5 border border-white/20 overflow-hidden">
@@ -324,7 +331,7 @@ export default function DashboardView({
             const focus = active[0] || nextDue;
 
             return (
-              <button key={member.id} type="button" onClick={() => onSelectAssignee(member.id)} className={`group w-full text-left rounded-[22px] p-3.5 flex flex-col justify-between gap-2.5 ${GLASS_SUBCARD}`}>
+              <button key={member.id} type="button" onClick={() => onSelectAssignee(member.id)} aria-label={`Show ${member.name}'s tasks in Kanban`} title={`Show ${member.name}'s tasks in Kanban`} className={`group w-full text-left rounded-[22px] p-3.5 flex flex-col justify-between gap-2.5 ${GLASS_SUBCARD}`}>
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2.5 min-w-0">
                     <div className={`w-9 h-9 rounded-full ${member.color} text-white text-xs font-bold flex items-center justify-center shrink-0`}>{getInitials(member.name)}</div>
@@ -350,7 +357,7 @@ export default function DashboardView({
                     <span>{active.length} ongoing · {open.length} open</span>
                     <span>{nextDue ? `Next: ${formatShortDate(nextDue.dueDate)}` : 'Clear'}</span>
                   </div>
-                  <div data-testid="member-load-bar" role="progressbar" aria-valuenow={barPct} aria-valuemin={0} aria-valuemax={100} aria-label={`${member.name} load: ${assignedPts} assigned points${hasCapacity ? ` of ${capacity} capacity` : ''}`} title={hasCapacity ? `${assignedPts} of ${capacity} pts${overCapacity ? ' — over capacity' : ''}` : `${assignedPts} pts assigned`} className="w-full h-1.5 rounded-full bg-slate-900/10 dark:bg-white/10 overflow-hidden">
+                  <div data-testid="member-load-bar" role="progressbar" aria-valuenow={barPct} aria-valuemin={0} aria-valuemax={100} aria-label={`${member.name} load: ${assignedPts} assigned points${hasCapacity ? ` of ${capacity} capacity` : ' of ~13 pt baseline'}`} title={hasCapacity ? `${assignedPts} of ${capacity} pts${overCapacity ? ' — over capacity' : ''}` : `${assignedPts} pts assigned (vs ~13 pt baseline)`} className="w-full h-1.5 rounded-full bg-slate-900/10 dark:bg-white/10 overflow-hidden">
                     <div className={`h-full rounded-full ${barClass}`} style={{ width: `${barPct}%` }} />
                   </div>
                 </div>
@@ -443,6 +450,9 @@ export default function DashboardView({
               </button>
             );
           })}
+          {openDeadlineCount > upcomingDeadlines.length && (
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 text-center pt-1">Showing {upcomingDeadlines.length} of {openDeadlineCount} open tasks</p>
+          )}
         </div>
       </div>
 
@@ -475,13 +485,16 @@ export default function DashboardView({
                   <p className="text-[10px] text-slate-600 dark:text-slate-400">{names} · Target {formatShortDate(t.dueDate)}</p>
                 </button>
                 <GlassTooltip label="Pull into sprint" position="bottom" className="inline-flex shrink-0">
-                  <button type="button" onClick={() => onPromoteTask(t.id)} className={`px-3 py-1.5 rounded-full text-[11px] font-semibold hover:text-blue-600 ${GLASS_PILL}`}>
+                  <button type="button" onClick={() => onPromoteTask(t.id)} disabled={!canEdit} title={canEdit ? 'Pull into sprint' : 'Requires editor role'} className={`px-3 py-1.5 rounded-full text-[11px] font-semibold hover:text-blue-600 disabled:opacity-50 disabled:cursor-not-allowed ${GLASS_PILL}`}>
                     Pull to Sprint
                   </button>
                 </GlassTooltip>
               </div>
             );
           })}
+          {backlogTasks.length > 5 && (
+            <button type="button" onClick={onOpenBacklog} className="w-full text-[11px] text-blue-600 dark:text-blue-400 hover:underline text-center pt-1">Showing 5 of {backlogTasks.length} — Full Backlog →</button>
+          )}
         </div>
       </div>
     </div>
