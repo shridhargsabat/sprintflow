@@ -7,7 +7,7 @@ import os
 import re
 import sqlite3
 from contextlib import contextmanager
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from typing import Any, Dict, Generator, List, Optional
 
 from fastapi import HTTPException
@@ -134,7 +134,8 @@ def init_db(db_path: Optional[str] = None) -> None:
                 length_days INTEGER NOT NULL DEFAULT 14,
                 status TEXT NOT NULL DEFAULT 'planned'
                     CHECK(status IN ('planned', 'active', 'closed')),
-                goal TEXT NULL
+                goal TEXT NULL,
+                committed_points_snapshot INTEGER NULL
             );
             -- NOTE: uq_sprints_single_active is created by
             -- _migrate_sprint_status (after the status ALTER), never here:
@@ -186,6 +187,9 @@ def init_db(db_path: Optional[str] = None) -> None:
         # Sprint goal (P0): nullable goal column, purely additive (existing
         # sprints read goal=None until one is set).
         _migrate_sprint_goal(conn)
+        # Commitment snapshot (D-M1): set at activation; purely additive
+        # (legacy rows read NULL and fall back to the live membership sum).
+        _migrate_sprint_commitment_snapshot(conn)
         # Points scale: seed the default picker options once; an admin edit
         # afterwards is never overwritten (INSERT OR IGNORE).
         seed_points_scale(conn)
@@ -248,6 +252,10 @@ def init_db(db_path: Optional[str] = None) -> None:
         seed_users(conn)
         # Per-task activity trail (idempotent; additive for live DBs).
         conn.executescript(TASK_ACTIVITY_DDL)
+        # Points-in-trail (D-M3): move entries stamp the task's points at
+        # move time; purely additive (legacy entries read NULL and fall
+        # back to live points).
+        _migrate_task_activity_points(conn)
         # Per-task comment thread (idempotent; additive for live DBs).
         conn.executescript(TASK_COMMENTS_DDL)
 
@@ -358,6 +366,7 @@ TASK_ACTIVITY_DDL = """
         field TEXT NULL,
         old_value TEXT NULL,
         new_value TEXT NULL,
+        points INTEGER NULL,
         created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
     CREATE INDEX IF NOT EXISTS idx_task_activity_task
@@ -1028,6 +1037,33 @@ def next_rank_in_bucket(conn: sqlite3.Connection, sprint: str, status: str) -> f
     return float(top) + 1.0 if top is not None else 1.0
 
 
+def require_target_sprint_open(conn: sqlite3.Connection, sprint_id: Any) -> None:
+    """D-M2: block task writes that target a closed sprint (400).
+
+    Only the TARGET is checked, so moving a task OUT of a closed sprint
+    stays allowed (the escape hatch). The 'Backlog' pseudo-sprint and
+    unknown sprint refs are never blocked (legacy free-form values keep
+    working); the lookup matches id first, then name case-insensitively.
+    Stored status only — deliberately NO convergence here: HG-09 forbids
+    task writes from persisting date-true closes of unrelated sprints as
+    a side effect (a window-ended sprint still stored open accepts the
+    write; the next converging read closes it around the task, which is
+    exactly the auto-close-moves-no-tasks contract).
+    """
+    target = str(sprint_id).strip() if sprint_id is not None else ""
+    if not target or target.lower() == "backlog":
+        return
+    row = conn.execute("SELECT status FROM sprints WHERE id = ?", (target,)).fetchone()
+    if row is None:
+        row = conn.execute(
+            "SELECT status FROM sprints WHERE name = ? COLLATE NOCASE", (target,)
+        ).fetchone()
+    if row is not None and (row["status"] or "planned") == "closed":
+        raise HTTPException(
+            status_code=400, detail=f"Cannot move task to closed sprint: {target}"
+        )
+
+
 def move_task_rank(
     conn: sqlite3.Connection,
     task_id: str,
@@ -1045,6 +1081,9 @@ def move_task_rank(
     the mover's own bucket. Unknown task/neighbor ids are 404;
     contradictory neighbors (self-refs, duplicates, reversed order, or
     neighbors outside the explicit target bucket) are 422.
+
+    D-M2: a move whose target sprint differs from the mover's and resolves
+    to a closed sprint is a 400 (moves out of closed stay allowed).
 
     Only the mover's row is ever written: the new rank is the fractional
     midpoint between the nearest ranked rows around the insertion point
@@ -1149,6 +1188,11 @@ def move_task_rank(
         # onto the bound itself; ordering then falls back to rowid among
         # the equals — bounded, never an error.
         new_rank = (prev_rank + next_rank) / 2.0
+
+    # D-M2: a cross-bucket rank move into a closed sprint is a 400; moves
+    # within the sprint (or out of a closed one) are unaffected.
+    if target_sprint != mover_sprint:
+        require_target_sprint_open(conn, target_sprint)
 
     conn.execute(
         'UPDATE tasks SET "rank" = ?, sprint = ?, status = ?, '
@@ -1266,7 +1310,7 @@ SINGLE_ACTIVE_INDEX_DDL = (
 
 def _pick_active_id(rows: List[sqlite3.Row]) -> str:
     """First sprint (in start_date order) whose range contains today, else first."""
-    today = date.today().isoformat()
+    today = _utc_today_iso()
     for r in rows:
         try:
             end = sprint_end_date(r["start_date"], int(r["length_days"]))
@@ -1316,14 +1360,15 @@ def _converge_sprint_statuses(conn: sqlite3.Connection) -> None:
     window ended before today become 'closed' whatever the stored flag was,
     then the usual single-active rule activates the container-of-today when
     no sprint is left active. Status labels only — tasks are never moved
-    (no rollover), and 'closed' is never resurrected.
+    (no rollover), and 'closed' is never resurrected. 'Today' is the UTC
+    calendar day (D-M11), matching the UTC trail stamps.
     """
     rows = conn.execute(
         "SELECT id, start_date, length_days, status FROM sprints ORDER BY start_date ASC"
     ).fetchall()
     if not rows:
         return
-    today = date.today().isoformat()
+    today = _utc_today_iso()
     for r in rows:
         if r["status"] == "closed":
             continue
@@ -1362,6 +1407,52 @@ def _migrate_sprint_goal(conn: sqlite3.Connection) -> None:
     cols = [r[1] for r in conn.execute("PRAGMA table_info(sprints)").fetchall()]
     if "goal" not in cols:
         conn.execute("ALTER TABLE sprints ADD COLUMN goal TEXT NULL")
+
+
+def _migrate_sprint_commitment_snapshot(conn: sqlite3.Connection) -> None:
+    """Additive migration: sprints.committed_points_snapshot (D-M1).
+
+    Idempotent + PRAGMA-guarded: legacy DBs gain the INTEGER NULL column
+    via ALTER; fresh DBs already carry it in the CREATE TABLE script. No
+    backfill — pre-existing sprints read NULL and fall back to the live
+    membership sum until their next activation snapshots them.
+    """
+    cols = [r[1] for r in conn.execute("PRAGMA table_info(sprints)").fetchall()]
+    if "committed_points_snapshot" not in cols:
+        conn.execute("ALTER TABLE sprints ADD COLUMN committed_points_snapshot INTEGER NULL")
+
+
+def _migrate_task_activity_points(conn: sqlite3.Connection) -> None:
+    """Additive migration: task_activity.points (D-M3).
+
+    Idempotent + PRAGMA-guarded: legacy DBs gain the INTEGER NULL column
+    via ALTER; fresh DBs already carry it in TASK_ACTIVITY_DDL. No
+    backfill — pre-existing entries read NULL and fall back to live
+    points. No-op when the table itself does not exist yet (callers run
+    the DDL first, but direct library use may not have).
+    """
+    table = conn.execute(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'task_activity'"
+    ).fetchone()
+    if table is None:
+        return
+    cols = [r[1] for r in conn.execute("PRAGMA table_info(task_activity)").fetchall()]
+    if "points" not in cols:
+        conn.execute("ALTER TABLE task_activity ADD COLUMN points INTEGER NULL")
+
+
+def _utc_today_iso() -> str:
+    """Server 'today' as an ISO calendar date, always in UTC (D-M11).
+
+    Trail stamps (datetime('now')) and tasks.created_at are UTC, while the
+    container clock may be local (prod runs IST). Deriving convergence
+    cutoffs from local date.today() attributes creates/moves between
+    00:00-05:30 IST to the wrong calendar day, so every server-side
+    'today' — sprint convergence here, and the UTC day-prefix
+    comparisons in get_cumulative_flow alongside — uses the UTC calendar
+    day instead.
+    """
+    return datetime.now(timezone.utc).date().isoformat()
 
 
 def slugify_sprint_id(name: str) -> str:
@@ -1408,7 +1499,13 @@ def create_sprint(
 def activate_sprint(
     sprint_id: str, db_path: Optional[str] = None
 ) -> Optional[Dict[str, Any]]:
-    """Activate a sprint, demoting any other active to 'planned'. 400 if closed."""
+    """Activate a sprint, demoting any other active to 'planned'. 400 if closed.
+
+    Activation snapshots the commitment (D-M1): committed_points_snapshot
+    is set to the current membership points sum, so later moves can never
+    rewrite what was committed. Re-activating the already-active sprint is
+    still a no-op and does NOT re-snapshot mid-sprint.
+    """
     with get_conn(db_path) as conn:
         row = conn.execute("SELECT * FROM sprints WHERE id = ?", (sprint_id,)).fetchone()
         if row is None:
@@ -1421,6 +1518,15 @@ def activate_sprint(
                 (sprint_id,),
             )
             conn.execute("UPDATE sprints SET status = 'active' WHERE id = ?", (sprint_id,))
+            _migrate_sprint_commitment_snapshot(conn)
+            snap = conn.execute(
+                "SELECT COALESCE(SUM(points), 0) FROM tasks WHERE sprint = ?",
+                (sprint_id,),
+            ).fetchone()[0]
+            conn.execute(
+                "UPDATE sprints SET committed_points_snapshot = ? WHERE id = ?",
+                (int(snap or 0), sprint_id),
+            )
             row = conn.execute(
                 "SELECT * FROM sprints WHERE id = ?", (sprint_id,)
             ).fetchone()
@@ -1463,7 +1569,8 @@ def close_sprint(
     {closed, moved, to}.
 
     Activity: each moved task gets a post-commit 'rollover' entry (or a
-    status entry when dropping to backlog). Logging is guarded and never
+    status entry when dropping to backlog), with the task's points at move
+    time stamped into the entry (D-M3). Logging is guarded and never
     breaks the close; actor is the JWT user dict (None -> 'System').
     """
     target = rollover_to.strip() if isinstance(rollover_to, str) else None
@@ -1491,7 +1598,7 @@ def close_sprint(
                     detail=f"Cannot roll over to closed sprint: {target}",
                 )
         unfinished = conn.execute(
-            "SELECT id, status FROM tasks WHERE sprint = ? AND status != 'done'", (sprint_id,)
+            "SELECT id, status, points FROM tasks WHERE sprint = ? AND status != 'done'", (sprint_id,)
         ).fetchall()
         if target is not None:
             moved_ids = _move_unfinished_tasks(conn, sprint_id, target)
@@ -1508,7 +1615,7 @@ def close_sprint(
                 (sprint_id,),
             )
         conn.execute("UPDATE sprints SET status = 'closed' WHERE id = ?", (sprint_id,))
-        moved = [(r["id"], r["status"]) for r in unfinished]
+        moved = [(r["id"], r["status"], r["points"]) for r in unfinished]
         result = {"closed": sprint_id, "moved": len(unfinished), "to": target}
     # Post-commit trail entries (guarded inside log_activity_many).
     if target is not None:
@@ -1521,8 +1628,9 @@ def close_sprint(
                     "field": "sprint",
                     "old_value": sprint_id,
                     "new_value": target,
+                    "points": pts,
                 }
-                for task_id, _old_status in moved
+                for task_id, _old_status, pts in moved
             ],
             db_path=db_path,
         )
@@ -1537,7 +1645,7 @@ def close_sprint(
                     "old_value": old_status,
                     "new_value": "backlog",
                 }
-                for task_id, old_status in moved
+                for task_id, old_status, _pts in moved
             ],
             db_path=db_path,
         )
@@ -1561,7 +1669,8 @@ def rollover_sprint(
     target); missing/blank/same-as-source/non-sprint target -> 422;
     closed target -> 400 (mirrors close_sprint). Rollover FROM a closed
     source stays allowed: it is the escape hatch that moves tasks out of
-    a sprint that was closed around them.
+    a sprint that was closed around them. Each move entry stamps the
+    task's points at move time (D-M3).
     """
     clean = target.strip() if isinstance(target, str) else ""
     if not clean:
@@ -1589,6 +1698,15 @@ def rollover_sprint(
                 status_code=400,
                 detail=f"Cannot roll over to closed sprint: {clean}",
             )
+        # D-M3: capture move-time points BEFORE the re-point (points are
+        # preserved by the move, but the pre-move read is the honest stamp).
+        points_by_id = {
+            r["id"]: r["points"]
+            for r in conn.execute(
+                "SELECT id, points FROM tasks WHERE sprint = ? AND status != 'done'",
+                (sprint_id,),
+            ).fetchall()
+        }
         ids = _move_unfinished_tasks(conn, sprint_id, clean)
     # Post-commit trail entries (guarded inside log_activity_many).
     log_activity_many(
@@ -1600,6 +1718,7 @@ def rollover_sprint(
                 "field": "sprint",
                 "old_value": sprint_id,
                 "new_value": clean,
+                "points": points_by_id.get(task_id),
             }
             for task_id in ids
         ],
@@ -1682,11 +1801,15 @@ def get_sprint_report(
     - completed: currently-done tasks in this sprint (count + points + rows).
     - movedOut: tasks with a trail entry field='sprint' whose old_value is this
       sprint; movedIn: entries whose new_value is this sprint. Rows carry the
-      task's LIVE id/title/status/points/current-sprint plus the from/to sprint
-      refs of the latest matching entry (callers resolve refs to live names).
+      task's LIVE id/title/status/current-sprint plus the from/to sprint
+      refs of the latest matching entry (callers resolve refs to live names);
+      points prefer the entry's D-M3 move-time stamp when present, else the
+      live points (legacy NULL-stamp entries).
     - remainingUnfinished: tasks currently in this sprint with status != 'done'.
-    - committed_points / completed_points: commitment stats (all points vs
-      done points currently in this sprint); load: per-assignee
+    - committed_points / completed_points: commitment stats — committed
+      prefers the D-M1 activation snapshot when set, else the live all-points
+      sum (legacy NULL snapshots); completed is done points currently in
+      this sprint; load: per-assignee
       [{type, id, name, assigned_points, capacity}] (see _sprint_load).
 
     Dedupe rule (documented for the frontend + tests): one row per task per
@@ -1695,11 +1818,14 @@ def get_sprint_report(
     (an old_value match) and genuinely arrived (a new_value match).
 
     Deleted tasks (trail outlives the row — no FK) still appear in the moved
-    lists with title=task id, status/sprint=None, points=0 rather than being
-    silently dropped. Unknown sprint -> None (the router maps it to 404).
+    lists with title=task id, status/sprint=None; their points are the
+    move-time stamp when the entry has one, else 0. Unknown sprint -> None
+    (the router maps it to 404).
     """
     with get_conn(db_path) as conn:
         conn.executescript(TASK_ACTIVITY_DDL)
+        _migrate_task_activity_points(conn)
+        _migrate_sprint_commitment_snapshot(conn)
         row = conn.execute("SELECT * FROM sprints WHERE id = ?", (sprint_id,)).fetchone()
         if row is None:
             return None
@@ -1728,7 +1854,7 @@ def get_sprint_report(
         # freshest moves, then re-sorts ascending so the latest-wins dedupe
         # below behaves exactly as before.
         trail = conn.execute(
-            "SELECT id, task_id, old_value, new_value, created_at FROM task_activity "
+            "SELECT id, task_id, old_value, new_value, created_at, points FROM task_activity "
             "WHERE field = 'sprint' AND (old_value = ? OR new_value = ?) "
             "ORDER BY id DESC LIMIT ?",
             (sprint_id, sprint_id, SPRINT_REPORT_TRAIL_LIMIT),
@@ -1746,22 +1872,32 @@ def get_sprint_report(
 
         live: Dict[str, Dict[str, Any]] = {}
         moved_ids = list({*latest_out.keys(), *latest_in.keys()})
-        if moved_ids:
-            placeholders = ",".join("?" for _ in moved_ids)
+        # D-L12: chunk the IN-clause with the L14 500-batch pattern so a
+        # huge move list can never breach SQLite's variable limit (legacy
+        # 999-var builds included).
+        for start in range(0, len(moved_ids), _ASSIGNEE_LOOKUP_CHUNK):
+            batch = moved_ids[start:start + _ASSIGNEE_LOOKUP_CHUNK]
+            placeholders = ",".join("?" for _ in batch)
             for r in conn.execute(
                 f"SELECT id, title, status, points, sprint FROM tasks "
                 f"WHERE id IN ({placeholders})",
-                moved_ids,
+                batch,
             ).fetchall():
                 live[r["id"]] = dict(r)
 
         def _moved_row(task_id: str, entry: sqlite3.Row) -> Dict[str, Any]:
             task = live.get(task_id)
+            # D-M3: the move-time stamp wins over live points, so editing a
+            # moved task's points can never rewrite closed-sprint history.
+            # Legacy entries (points NULL) fall back to live points — 0 for
+            # deleted tasks, which have no live row at all.
+            stamped = entry["points"]
+            points = int(stamped) if stamped is not None else (task["points"] if task else 0)
             return {
                 "id": task_id,
                 "title": task["title"] if task else task_id,
                 "status": task["status"] if task else None,
-                "points": task["points"] if task else 0,
+                "points": points,
                 "sprint": task["sprint"] if task else None,
                 "from": entry["old_value"],
                 "to": entry["new_value"],
@@ -1783,16 +1919,23 @@ def get_sprint_report(
             }
 
         completed_section = _section(completed_rows)
+        # D-M1: committed prefers the activation snapshot when set; legacy
+        # NULL snapshots (never activated since the migration) fall back to
+        # the live membership sum, preserving old behavior for old rows.
+        snapshot = row["committed_points_snapshot"]
+        live_committed = sum(int(t["points"] or 0) for t in current_rows)
+        committed_points = int(snapshot) if snapshot is not None else live_committed
         return {
             "sprint": sprint,
             "totals": {
                 "tasks": len(current_rows),
                 "points": sum(int(t["points"] or 0) for t in current_rows),
             },
-            # Commitment stats (P0): committed = all points currently in the
-            # sprint, completed = done points; load = per-assignee assigned
-            # points + team capacity (see _sprint_load).
-            "committed_points": sum(int(t["points"] or 0) for t in current_rows),
+            # Commitment stats (P0): committed = activation snapshot when set
+            # (else all points currently in the sprint), completed = done
+            # points; load = per-assignee assigned points + team capacity
+            # (see _sprint_load).
+            "committed_points": committed_points,
             "completed_points": completed_section["points"],
             "load": _sprint_load(conn, sprint_id),
             "completed": completed_section,
@@ -1807,19 +1950,26 @@ def list_sprint_velocity(db_path: Optional[str] = None) -> List[Dict[str, Any]]:
 
     One entry per sprint in start_date order: id + name + date range +
     status + committed_points + completed_points + carryover_points.
-    Committed/completed mirror get_sprint_report exactly (points currently
-    in the sprint vs done points); carryover is the unfinished points at
-    close — 0 for every open sprint. For a closed sprint it is the union
-    (deduped by task id, live points) of moved-out tasks and
+    Committed/completed mirror get_sprint_report exactly (activation
+    snapshot when set, else points currently in the sprint, vs done
+    points); carryover is the unfinished points at close — 0 for every
+    open sprint. For a closed sprint it is the union (deduped by task id,
+    move-time stamped points for moved-out rows, live points for
+    remaining-unfinished rows) of moved-out tasks and
     remaining-unfinished tasks, so close-with-rollover (unfinished left),
     close-without-rollover (unfinished dropped to backlog status in place),
     and move-out-then-back-before-close (present in both lists) all report
     the true unfinished-at-close points exactly once.
 
-    Deleted-after-moving tasks contribute 0 (their moved rows carry
-    points=0). Unknown sprints mid-read (reset race) are skipped, never
-    500. Statuses come from list_sprints, so the usual date-driven
-    convergence applies.
+    Deleted-after-moving tasks contribute their move-time stamp when the
+    entry has one, else 0. Unknown sprints mid-read (reset race) are
+    skipped, never 500. Statuses come from list_sprints, so the usual
+    date-driven convergence applies.
+
+    Convergence side effect (D-L11): this GET persists date-true sprint
+    closes — list_sprints() converges window-ended sprints to 'closed'
+    (and ensures a single active) and commits that with the read. Status
+    labels only: tasks are never moved and 'closed' is never resurrected.
     """
     sprints = list_sprints(db_path=db_path)
     out: List[Dict[str, Any]] = []
@@ -2435,6 +2585,7 @@ def log_activity(
     field: Optional[str] = None,
     old_value: Optional[str] = None,
     new_value: Optional[str] = None,
+    points: Optional[int] = None,
     db_path: Optional[str] = None,
 ) -> None:
     """Log one activity entry for a task. The single reusable helper.
@@ -2444,7 +2595,8 @@ def log_activity(
     can never roll back or break) the task mutation itself. Never raises:
     any failure is swallowed with a warning so a logging outage degrades
     to a missing trail entry, not a failed request. Actor comes from the
-    JWT user dict (id/name/email); None renders as 'System'.
+    JWT user dict (id/name/email); None renders as 'System'. points is the
+    D-M3 move-time stamp (sprint-move entries only; None otherwise).
     """
     log_activity_many(
         [
@@ -2455,6 +2607,7 @@ def log_activity(
                 "field": field,
                 "old_value": old_value,
                 "new_value": new_value,
+                "points": points,
             }
         ],
         db_path=db_path,
@@ -2462,20 +2615,26 @@ def log_activity(
 
 
 def log_activity_many(entries: List[Dict[str, Any]], db_path: Optional[str] = None) -> None:
-    """Batch variant of log_activity (one connection, same never-raise guard)."""
+    """Batch variant of log_activity (one connection, same never-raise guard).
+
+    Entries may carry "points" (D-M3 move-time stamp); the column is
+    ensured just before the insert so legacy DBs that never ran init_db
+    still log (with the stamp) instead of failing.
+    """
     if not entries:
         return
     try:
         with get_conn(db_path) as conn:
             conn.executescript(TASK_ACTIVITY_DDL)
+            _migrate_task_activity_points(conn)
             for entry in entries:
                 actor_id, actor_name, actor_email = _actor_triplet(entry.get("actor"))
                 conn.execute(
                     """
                     INSERT INTO task_activity
                         (task_id, actor_id, actor_name, actor_email,
-                         action, field, old_value, new_value)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                         action, field, old_value, new_value, points)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
                         entry.get("task_id"),
@@ -2486,6 +2645,7 @@ def log_activity_many(entries: List[Dict[str, Any]], db_path: Optional[str] = No
                         entry.get("field"),
                         entry.get("old_value"),
                         entry.get("new_value"),
+                        entry.get("points"),
                     ),
                 )
     except Exception:
@@ -2597,7 +2757,10 @@ def create_task_comment(
 # task_activity rows store created_at as "YYYY-MM-DD HH:MM:SS" (datetime('now'),
 # UTC); sprint windows are calendar ISO dates — day comparisons use the
 # 10-char date prefix on both sides (no timezone conversion, consistent with
-# how due dates / sprint dates are treated elsewhere).
+# how due dates / sprint dates are treated elsewhere). D-M11: the prefix is
+# the UTC calendar day, and the server 'today' used for convergence (see
+# _utc_today_iso) is UTC too, so creates/moves between 00:00-05:30 container-
+# local time can no longer land on the wrong day.
 FLOW_KNOWN_STATUSES = ("backlog", "todo", "in_progress", "in_review", "done")
 
 
@@ -2695,13 +2858,25 @@ def get_cumulative_flow(
         moves: Dict[str, List[tuple]] = {}
         if tasks:
             ids = [t["id"] for t in tasks]
-            placeholders = ",".join("?" for _ in ids)
-            for row in conn.execute(
-                "SELECT task_id, new_value, substr(created_at, 1, 10) AS entry_day "
-                "FROM task_activity WHERE field = 'status' "
-                f"AND task_id IN ({placeholders}) ORDER BY entry_day ASC, id ASC",
-                ids,
-            ).fetchall():
+            # D-L12: chunk the IN-clause with the L14 500-batch pattern (a
+            # big sprint's population could otherwise breach SQLite's
+            # variable limit on legacy builds); chunks are re-sorted in
+            # Python to preserve the entry_day ASC, id ASC scan order the
+            # per-day reconstruction below depends on.
+            scanned: List[sqlite3.Row] = []
+            for start in range(0, len(ids), _ASSIGNEE_LOOKUP_CHUNK):
+                batch = ids[start:start + _ASSIGNEE_LOOKUP_CHUNK]
+                placeholders = ",".join("?" for _ in batch)
+                scanned.extend(
+                    conn.execute(
+                        "SELECT id, task_id, new_value, substr(created_at, 1, 10) AS entry_day "
+                        "FROM task_activity WHERE field = 'status' "
+                        f"AND task_id IN ({placeholders})",
+                        batch,
+                    ).fetchall()
+                )
+            scanned.sort(key=lambda r: (r["entry_day"] or "", r["id"]))
+            for row in scanned:
                 moves.setdefault(row["task_id"], []).append(
                     (row["entry_day"], row["new_value"])
                 )
