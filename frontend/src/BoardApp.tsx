@@ -172,6 +172,37 @@ export default function BoardApp() {
     [board.tasks]
   );
 
+  // D-H5: backlog widgets follow the SAME view filters as filteredTasks
+  // (priority/assignee/tag/search/epic) but IGNORE the sprint filter —
+  // backlog is definitionally outside sprints, so a sprint pick must never
+  // narrow the Backlog KPI or Priority Backlog widget.
+  const filteredBacklogTasks = useMemo(() => {
+    return allBacklogTasks.filter(t => {
+      if (priorityFilter !== 'all' && t.priority !== priorityFilter) return false;
+      if (assigneeFilter !== 'all') {
+        const assignees = t.assignees ?? [];
+        if (assigneeFilter.startsWith('user:')) {
+          const uid = assigneeFilter.slice(5);
+          if (!assignees.some(a => a.type === 'user' && String(a.id) === uid)) return false;
+        } else if (!assignees.some(a => a.type === 'member' && String(a.id) === assigneeFilter)) {
+          return false;
+        }
+      }
+      if (tagFilter.length > 0) {
+        const names = t.tags ?? [];
+        if (!tagFilter.some(f => names.includes(f))) return false;
+      }
+      if (searchQuery.trim()) {
+        const q = searchQuery.trim().toLowerCase();
+        const who = (t.assignees ?? []).map(a => `${a.name} ${a.email ?? ''}`).join(' ');
+        const hay = [t.id, t.title, t.description, (t.tags ?? []).join(' '), who, t.sprint].join(' ').toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      if (epicFilter !== 'all' && epicMapReady && epicTaskMap.get(t.id) !== epicFilter) return false;
+      return true;
+    });
+  }, [allBacklogTasks, priorityFilter, assigneeFilter, tagFilter, searchQuery, epicFilter, epicTaskMap, epicMapReady]);
+
   const hasActiveFilters = priorityFilter !== 'all' || assigneeFilter !== 'all' || tagFilter.length > 0 || searchQuery.trim() !== '' || sprintFilter !== defaultSprintFilter || epicFilter !== 'all';
 
   const openTaskModal = (task: Task | null, defaultStatus: TaskStatus): void => {
@@ -319,7 +350,8 @@ export default function BoardApp() {
               {activeView === 'dashboard' && (
                 <DashboardView
                   tasks={filteredTasks}
-                  backlogTasks={allBacklogTasks}
+                  backlogTasks={filteredBacklogTasks}
+                  totalBacklogCount={allBacklogTasks.length}
                   team={board.team}
                   sprintFilter={sprintFilter}
                   sprints={board.sprints}

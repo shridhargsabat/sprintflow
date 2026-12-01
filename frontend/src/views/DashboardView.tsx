@@ -24,6 +24,8 @@ const DashboardCharts = lazy(() => import('../components/DashboardCharts'));
 export interface DashboardViewProps {
   tasks: Task[];
   backlogTasks: Task[];
+  /** Unfiltered backlog size (D-H5: distinguishes truly-empty from filtered-empty). */
+  totalBacklogCount?: number;
   team: TeamMember[];
   sprintFilter: string;
   sprints: SprintConfig[];
@@ -72,6 +74,7 @@ function DashboardChartsSkeleton() {
 export default function DashboardView({
   tasks,
   backlogTasks,
+  totalBacklogCount,
   team,
   sprintFilter,
   sprints,
@@ -470,7 +473,12 @@ export default function DashboardView({
         </div>
         <div className="space-y-2.5 overflow-y-auto scroll-slim max-h-[260px] pr-1">
           {backlogTasks.length === 0 ? (
-            <div className="py-8 text-center text-xs text-slate-500 dark:text-slate-400">Backlog is empty.</div>
+            <div className="py-8 text-center text-xs text-slate-500 dark:text-slate-400">{
+              /* D-H5: honest empty state — filtered-to-zero differs from truly empty. */
+              (totalBacklogCount ?? (filtersActive ? 1 : 0)) > 0
+                ? 'No backlog items match current filters.'
+                : 'Backlog is empty.'
+            }</div>
           ) : backlogTasks.slice(0, 5).map(t => {
             const p = PRIORITY_META[t.priority];
             const names = assigneeNames(t.assignees) || 'Unassigned';
