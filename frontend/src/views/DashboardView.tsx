@@ -143,7 +143,10 @@ export default function DashboardView({
     const matched = sprints.find(s => s.id === sprintFilter || s.name === sprintFilter);
     if (matched) {
       const dates = `${formatShortDate(matched.startDate)} – ${formatShortDate(matched.endDate)}, ${matched.endDate.slice(0, 4)}`;
-      const statusLabel = matched.status === 'active' || matched.id === activeSprintId
+      // D-M4: badge status from the viewed sprint's live status ONLY — never
+      // a list-position fallback (sprints[0] even when nothing is active),
+      // which could badge a closed/planned sprint "Active".
+      const statusLabel = matched.status === 'active'
         ? 'Active'
         : matched.status === 'closed'
           ? 'Closed'
@@ -152,16 +155,15 @@ export default function DashboardView({
       const today = todayISO();
       const daysLeft = workingDaysBetween(today, matched.endDate);
       const daysUntilStart = workingDaysBetween(today, matched.startDate);
-      // Themed titles key off list position (first = active, second = planned),
-      // never the sprint's renameable name — visuals stay identical after rename.
-      const position = sprints.findIndex(s => s.id === matched.id);
-      if (position <= 0) {
-        return { badge, dates, title: 'Core Platform v2.4 Delivery', sub: `${daysLeft} working days remaining · Synced with SQLite backend` };
-      }
-      if (position === 1) {
-        return { badge, dates, title: 'Scale & Reliability Hardening', sub: `Starts in ${daysUntilStart} working days · Backlog grooming & capacity planning` };
-      }
-      return { badge, dates, title: `${matched.name} Delivery`, sub: 'Sprint overview · Synced with SQLite backend' };
+      // D-H3: hero title is the live sprint name — no position-keyed fiction.
+      // D-M5: sub-copy branches on status first so a second-listed active
+      // sprint never reads "Starts in N working days".
+      const sub = matched.status === 'closed'
+        ? 'Sprint closed'
+        : matched.status === 'planned'
+          ? `Starts in ${daysUntilStart} working days`
+          : `${daysLeft} working days remaining`;
+      return { badge, dates, title: matched.name, sub };
     }
     // Dead-code sweep (HG batch 3): the stale hardcoded 'Sprint 14/15'
     // fallback branches lived here. Sprint ids are immutable and sprints
@@ -172,13 +174,22 @@ export default function DashboardView({
       return { badge: 'Product Backlog', dates: 'Unscheduled Queue', title: 'Upcoming Engineering Backlog', sub: 'Prioritized work ready to pull into upcoming sprints' };
     }
     if (sprintFilter === 'all') {
-      return { badge: 'All Sprints · Portfolio', dates: 'Q4 2026 Roadmap', title: 'Full Project Delivery Overview', sub: 'Combined view of active sprint, planned sprint & backlog' };
+      // D-M5: no hardcoded quarter label — derive the portfolio range from
+      // the loaded sprints, or render no dates while the list is empty.
+      let allDates = '';
+      if (sprints.length > 0) {
+        const starts = sprints.map(s => s.startDate).sort();
+        const ends = sprints.map(s => s.endDate).sort();
+        const lastEnd = ends[ends.length - 1];
+        allDates = `${formatShortDate(starts[0])} – ${formatShortDate(lastEnd)}, ${lastEnd.slice(0, 4)}`;
+      }
+      return { badge: 'All Sprints · Portfolio', dates: allDates, title: 'Full Project Delivery Overview', sub: 'Combined view across all sprints & backlog' };
     }
     // Unmatched ref (sprints list not loaded yet, or a stale id): resolve the
     // live name when possible instead of hardcoding a sprint identity.
     const name = resolveSprintName(sprints, sprintFilter);
     return { badge: `${name} · Sprint`, dates: '', title: `${name} Delivery`, sub: 'Sprint overview · Synced with SQLite backend' };
-  }, [sprintFilter, sprints, activeSprintId]);
+  }, [sprintFilter, sprints]);
 
   const ongoingTasks = useMemo(
     () => tasks
@@ -200,9 +211,9 @@ export default function DashboardView({
       <div className="lg-enter lg-delay-1 lg-card-hover lg-sheen md:col-span-6 lg:col-span-5 rounded-[32px] p-6 relative overflow-hidden flex flex-col justify-between bg-gradient-to-br from-[#0a84ff]/85 via-[#4f46e5]/80 to-[#7c3aed]/80 dark:from-[#0a84ff]/45 dark:via-[#4f46e5]/45 dark:to-[#6d28d9]/45 backdrop-blur-2xl backdrop-saturate-150 border border-white/45 dark:border-white/20 text-white shadow-[0_20px_50px_-15px_rgba(37,99,235,0.45),inset_0_1px_1px_rgba(255,255,255,0.65)]">
         <div className="relative z-10">
           <div className="flex items-center justify-between gap-2 mb-3.5">
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-semibold bg-white/20 backdrop-blur-md border border-white/35">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-300 animate-pulse" />
-              {sprintHeader.badge}
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-semibold bg-white/20 backdrop-blur-md border border-white/35 min-w-0 max-w-full truncate">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-300 animate-pulse shrink-0" />
+              <span className="truncate">{sprintHeader.badge}</span>
             </span>
             <span className="flex items-center gap-1.5">
               <span className="text-xs font-medium text-white/85">{sprintHeader.dates}</span>
@@ -214,9 +225,9 @@ export default function DashboardView({
           <h2 className="text-2xl font-bold tracking-tight mb-1">{sprintHeader.title}</h2>
           <p className="text-xs text-white/80 mb-2">{sprintHeader.sub}</p>
           {matchedSprint && matchedSprint.goal ? (
-            <p data-testid="sprint-goal" className="text-xs text-white/90 mb-4 flex items-start gap-1.5">
+            <p data-testid="sprint-goal" title={matchedSprint.goal} className="text-xs text-white/90 mb-4 flex items-start gap-1.5">
               <Flag className="w-3.5 h-3.5 mt-0.5 shrink-0" />
-              <span><span className="font-semibold">Goal: </span>{matchedSprint.goal}</span>
+              <span className="line-clamp-3"><span className="font-semibold">Goal: </span>{matchedSprint.goal}</span>
             </p>
           ) : matchedSprint ? (
             <p className="text-[11px] text-white/60 mb-4 italic">No sprint goal set — add one in Sprint settings.</p>
@@ -407,7 +418,7 @@ export default function DashboardView({
         </div>
         <div className="space-y-2 overflow-y-auto scroll-slim max-h-[260px] pr-1">
           {upcomingDeadlines.length === 0 ? (
-            <div className="py-8 text-center text-xs text-slate-500 dark:text-slate-400">All tasks in this view are completed.</div>
+            <div className="py-8 text-center text-xs text-slate-500 dark:text-slate-400">No deadlines match current filters.</div>
           ) : upcomingDeadlines.map(t => {
             const p = PRIORITY_META[t.priority];
             const due = getDueMeta(t.dueDate, t.status);
