@@ -253,3 +253,22 @@ export interface FlowStats {
   sprint: SprintConfig;
   days: FlowDay[];
 }
+
+/** One working day of sprint burndown (GET /api/sprints/{id}/burndown).
+ *  remaining is null for future (unobserved) days; ideal is the linear
+ *  committed->0 line. See backend/burndown.py. */
+export interface BurndownDay {
+  date: string;
+  remaining: number | null;
+  ideal: number;
+}
+
+export interface SprintBurndown {
+  sprint: SprintConfig;
+  days: BurndownDay[];
+  committedPoints: number;
+  completedPoints: number;
+  todayIndex: number;
+  onTrack: boolean | null;
+  verdictReason: string;
+}
