@@ -86,6 +86,8 @@ def create_task(
         assignees = db.validate_assignees(conn, payload.assignees)
         tags = db.validate_tags(conn, payload.tags)
         _require_points_in_scale(conn, payload.points)
+        # D-M2: creating directly into a closed sprint is a 400.
+        db.require_target_sprint_open(conn, payload.sprint)
         created = _insert_task(conn, payload, assignees, tags)
     # Trail entry only after the insert committed (guarded; never breaks create).
     db.log_activity(
@@ -169,6 +171,10 @@ def update_task(
         assignees = db.validate_assignees(conn, payload.assignees)
         tags = db.validate_tags(conn, payload.tags)
         _require_points_in_scale(conn, payload.points)
+        # D-M2: re-pointing at a closed sprint is a 400; edits that stay
+        # put (even inside a closed sprint) and moves OUT stay allowed.
+        if payload.sprint != before["sprint"]:
+            db.require_target_sprint_open(conn, payload.sprint)
         cur = conn.execute(
             """
             UPDATE tasks
@@ -196,7 +202,8 @@ def update_task(
         db.set_task_tags(conn, task_id, tags)
         after = db.fetch_task(conn, task_id)
         diffs = db.diff_tasks(before, after)
-    # Diff-only trail entries after the update committed (guarded).
+    # Diff-only trail entries after the update committed (guarded). A sprint
+    # change stamps the task's current points into the move entry (D-M3).
     db.log_activity_many(
         [
             {
@@ -206,6 +213,7 @@ def update_task(
                 "field": field,
                 "old_value": old,
                 "new_value": new,
+                **({"points": after["points"]} if field == "sprint" else {}),
             }
             for field, old, new in diffs
         ]
@@ -228,6 +236,10 @@ def update_task_status(
             next_sprint = _latest_sprint(conn)
         else:
             next_sprint = existing["sprint"]
+        # D-M2: the implicit Backlog->latest pull must not land in a closed
+        # sprint (all-closed boards surface the 400 here, not a silent move).
+        if next_sprint != old_sprint:
+            db.require_target_sprint_open(conn, next_sprint)
         conn.execute(
             "UPDATE tasks SET status = ?, sprint = ?, updated_at = datetime('now') WHERE id = ?",
             (payload.status, next_sprint, task_id),
@@ -255,6 +267,7 @@ def update_task_status(
                 "field": "sprint",
                 "old_value": old_sprint,
                 "new_value": next_sprint,
+                "points": updated["points"],
             }
         )
     db.log_activity_many(entries)
@@ -292,6 +305,7 @@ def update_task_rank(
         )
     # Pure rank moves stay out of the trail (positional noise); a bucket
     # change logs the same status/sprint entries as the status endpoint.
+    # (D-M2 is enforced inside db.move_task_rank, before its UPDATE.)
     entries: List[Dict[str, Any]] = []
     if old_status != updated["status"]:
         entries.append(
@@ -313,6 +327,7 @@ def update_task_rank(
                 "field": "sprint",
                 "old_value": old_sprint,
                 "new_value": updated["sprint"],
+                "points": updated["points"],
             }
         )
     db.log_activity_many(entries)
@@ -334,6 +349,8 @@ def promote_task(
             )
         old_sprint = existing["sprint"]
         next_sprint = _latest_sprint(conn)
+        # D-M2: promoting into a closed latest sprint is a 400.
+        db.require_target_sprint_open(conn, next_sprint)
         conn.execute(
             "UPDATE tasks SET status = 'todo', sprint = ?, updated_at = datetime('now') WHERE id = ?",
             (next_sprint, task_id),
@@ -357,6 +374,7 @@ def promote_task(
                 "field": "sprint",
                 "old_value": old_sprint,
                 "new_value": next_sprint,
+                "points": updated["points"],
             },
         ]
     )
@@ -488,6 +506,9 @@ def create_child(
         ).fetchone()
         if parent is None:
             raise HTTPException(status_code=404, detail="Task not found")
+        # D-M2: a child inherits the parent's sprint — creating under a task
+        # in a closed sprint would create INTO that closed sprint (400).
+        db.require_target_sprint_open(conn, parent["sprint"])
         assignees = db.validate_assignees(conn, payload.assignees)
         tags = db.validate_tags(conn, payload.tags)
         _require_points_in_scale(conn, payload.points)
