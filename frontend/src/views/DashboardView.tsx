@@ -118,8 +118,10 @@ export default function DashboardView({
   );
 
   // Sprint report backing the commitment bar + per-member load bars. Local
-  // setState only (no parent re-render), so the tasks dep refetches on data
-  // changes without ever looping; failures fall back to local math silently.
+  // setState only (no parent re-render), so the tasks/team deps refetch on
+  // data changes without ever looping; failures fall back to local math
+  // silently. The team dep (D-M9 follow-up) refreshes load[].capacity right
+  // after a Team-modal save — handleUpdateMember mints a new team array.
   const [sprintReport, setSprintReport] = useState<SprintReport | null>(null);
   useEffect(() => {
     if (!matchedSprint) {
@@ -132,7 +134,7 @@ export default function DashboardView({
       () => { if (!cancelled) setSprintReport(null); }
     );
     return () => { cancelled = true; };
-  }, [matchedSprint, tasks]);
+  }, [matchedSprint, tasks, team]);
 
   const reportForView = sprintReport && matchedSprint && sprintReport.sprint.id === matchedSprint.id ? sprintReport : null;
   const sprintLoad: SprintLoadEntry[] | null = reportForView ? reportForView.load : null;
