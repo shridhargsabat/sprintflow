@@ -144,6 +144,9 @@ def bulk_update(
                 )
         elif payload.op == "move_sprint":
             sprint = (payload.sprint or "").strip()
+            # D-M2 parity with PUT /tasks: closed targets are rejected
+            # before any write (move-OUT of closed stays allowed).
+            db.require_target_sprint_open(conn, sprint)
             for tid in task_ids:
                 conn.execute(
                     "UPDATE tasks SET sprint = ?, updated_at = datetime('now') WHERE id = ?",

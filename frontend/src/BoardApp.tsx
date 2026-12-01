@@ -333,6 +333,7 @@ export default function BoardApp() {
                   onOpenBacklog={() => setActiveView('backlog')}
                   onSelectAssignee={(memberId) => { setAssigneeFilter(memberId); setActiveView('kanban'); }}
                   onOpenTeam={() => setTeamModalOpen(true)}
+                  filtersActive={hasActiveFilters}
                 />
               )}
               <Suspense fallback={<div className="py-24 text-center text-sm text-slate-500">Loading view…</div>}>
