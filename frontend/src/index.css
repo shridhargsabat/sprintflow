@@ -131,6 +131,9 @@ body {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
+    /* Also freezes Tailwind transition-* utilities (e.g. the commitment
+       bar's duration-500) which the class-scoped rules above don't name. */
+    transition-duration: 0.01ms !important;
   }
 }
 
