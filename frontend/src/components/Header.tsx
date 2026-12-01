@@ -275,7 +275,7 @@ export default function Header({
         </header>
 
         {/* View nav strip: below lg the in-bar nav collapses into this thumb-reachable row */}
-        <nav aria-label="Main views" className={`lg:hidden max-w-[1440px] mx-auto mt-2 rounded-full px-2 py-1.5 flex items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${GLASS_PANEL}`}>
+        <nav aria-label="Views — scroll for more" className={`lg:hidden max-w-[1440px] mx-auto mt-2 rounded-full px-2 py-1.5 flex items-center gap-1 overflow-x-auto mwg-tab-fade [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${GLASS_PANEL}`}>
           {[
             { id: 'dashboard', label: 'Dashboard', icon: LayoutGrid },
             { id: 'kanban', label: 'Kanban', icon: Kanban },

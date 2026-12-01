@@ -118,6 +118,35 @@ body {
   .lg-orb-a, .lg-orb-b, .lg-orb-c, .lg-orb-d, .lg-enter, .lg-modal-backdrop, .lg-modal-panel, .lg-dropdown, .lg-toast, .lg-sheen::after, .lg-progress-glow {
     animation: none !important;
   }
+  /* D-M10: transitions on cards, pressables, tooltip pills and chart
+     geometry also freeze — recharts mount animation is JS-driven and is
+     gated separately via useReducedMotion + isAnimationActive. */
+  .lg-card-hover, .lg-press,
+  .group\/tooltip [role='tooltip'],
+  .recharts-bar-rectangle, .recharts-area-curve, .recharts-area-area,
+  .recharts-line-curve, .recharts-line-dot {
+    transition: none !important;
+  }
+  /* D-M10 backstop: anything animated elsewhere resolves near-instantly. */
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}
+
+/* D-L9: mobile view-tab strip — edge fade hints the horizontal swipe. */
+.mwg-tab-fade {
+  -webkit-mask-image: linear-gradient(to right, transparent 0, black 20px, black calc(100% - 20px), transparent 100%);
+  mask-image: linear-gradient(to right, transparent 0, black 20px, black calc(100% - 20px), transparent 100%);
+}
+
+/* D-L7: GlassTooltip keyboard reveal. Any :focus-visible descendant shows
+   the bubble; mouse-click focus never matches :focus-visible, so the pill
+   can't stick after click. End-state mirrors the hover utilities
+   (opacity-100, translate-y-0, scale-100) for both top/bottom bubbles. */
+.group\/tooltip:has(:focus-visible) > [role='tooltip'] {
+  opacity: 1;
+  transform: translate(-50%, 0) scale(1);
 }
 
 /* MWG-M25: custom scrollbars are opt-in (.scroll-slim). Everything else keeps

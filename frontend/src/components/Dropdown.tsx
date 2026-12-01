@@ -16,6 +16,12 @@ interface DropdownBaseProps {
   id?: string;
   label?: string;
   /**
+   * Accessible name for the trigger (and the listbox fallback) when no
+   * visible label exists. Falls back to the placeholder when omitted —
+   * pass this instead of leaving the trigger named "Select…".
+   */
+  ariaLabel?: string;
+  /**
    * Id of an external visible label (e.g. a `<label>` in the parent form).
    * When set, the trigger is named via aria-labelledby instead of the
    * placeholder fallback. Pair with `id` + the label's `htmlFor` so
@@ -60,6 +66,7 @@ export default function Dropdown(props: DropdownProps): React.JSX.Element {
   const {
     id,
     label,
+    ariaLabel,
     labelledBy,
     options,
     placeholder = 'Select…',
@@ -421,7 +428,7 @@ export default function Dropdown(props: DropdownProps): React.JSX.Element {
         aria-controls={listboxId}
         aria-activedescendant={open && !searchable ? activeDescendant : undefined}
         aria-labelledby={labelledBy ?? (label ? labelId : undefined)}
-        aria-label={labelledBy || label ? undefined : placeholder}
+        aria-label={labelledBy || label ? undefined : (ariaLabel ?? placeholder)}
         title={multi && multiCount > 0 ? multiTitles : undefined}
         onClick={() => (open ? close(false) : openMenu())}
         onKeyDown={onTriggerKeyDown}
@@ -476,7 +483,7 @@ export default function Dropdown(props: DropdownProps): React.JSX.Element {
               id={listboxId}
               role="listbox"
               aria-labelledby={labelledBy ?? (label ? labelId : undefined)}
-              aria-label={labelledBy || label ? undefined : placeholder}
+              aria-label={labelledBy || label ? undefined : (ariaLabel ?? placeholder)}
               tabIndex={-1}
               onKeyDown={onListKeyDown}
               style={menuPos.listMaxH != null ? { maxHeight: menuPos.listMaxH } : undefined}
@@ -511,7 +518,7 @@ export default function Dropdown(props: DropdownProps): React.JSX.Element {
             id={listboxId}
             role="listbox"
             aria-labelledby={labelledBy ?? (label ? labelId : undefined)}
-            aria-label={labelledBy || label ? undefined : placeholder}
+            aria-label={labelledBy || label ? undefined : (ariaLabel ?? placeholder)}
             tabIndex={-1}
             onKeyDown={onListKeyDown}
             ref={(el) => {
