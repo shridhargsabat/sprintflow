@@ -198,6 +198,7 @@ export default function FilterBar({
               value={sprintFilter}
               onChange={onSprintFilterChange}
               options={sprintOptions}
+              ariaLabel="Filter by sprint"
               className={`inline-flex w-full items-center justify-between gap-2 rounded-full px-3.5 py-1.5 text-xs font-semibold cursor-pointer ${GLASS_PILL}`}
             />
           </div>

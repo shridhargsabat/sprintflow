@@ -33,7 +33,7 @@ function sortMineFirst(list: Task[], isMine: (t: Task) => boolean): Task[] {
 }
 
 /**
- * "Needs attention" digest: overdue + due-within-48h non-done tasks,
+ * "Needs attention" digest: overdue + due-in-next-3-days non-done tasks,
  * computed from the already-loaded tasks slice (no new API).
  */
 export default function DueDigest({ tasks, scopeLabel, team, onOpenDetails }: DueDigestProps) {
@@ -120,7 +120,7 @@ export default function DueDigest({ tasks, scopeLabel, team, onOpenDetails }: Du
       <div className="flex items-center justify-between gap-2 mb-4">
         <div className="min-w-0">
           <h3 className="text-sm font-semibold tracking-tight">Needs attention</h3>
-          <p className="text-[11px] text-slate-600 dark:text-slate-400 truncate">Overdue &amp; due within 48h · {scopeLabel}</p>
+          <p className="text-[11px] text-slate-600 dark:text-slate-400 truncate">Overdue &amp; due in the next 3 days · {scopeLabel}</p>
         </div>
         <span className="w-9 h-9 rounded-full bg-rose-500/15 border border-rose-400/30 text-rose-600 dark:text-rose-300 flex items-center justify-center shrink-0">
           <AlarmClock className="w-4 h-4" />
@@ -128,12 +128,12 @@ export default function DueDigest({ tasks, scopeLabel, team, onOpenDetails }: Du
       </div>
       {empty ? (
         <p data-testid="due-digest-empty" className="py-6 text-center text-xs text-slate-400">
-          All clear — nothing overdue or due in the next 48h.
+          All clear — nothing overdue or due in the next 3 days.
         </p>
       ) : (
         <div className="space-y-3 overflow-y-auto scroll-slim max-h-[320px] pr-1">
           {renderGroup('Overdue', overdue, 'due-digest-overdue')}
-          {renderGroup('Due within 48h', dueSoon, 'due-digest-soon')}
+          {renderGroup('Due in the next 3 days', dueSoon, 'due-digest-soon')}
         </div>
       )}
     </div>

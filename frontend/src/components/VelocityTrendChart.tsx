@@ -15,6 +15,7 @@ import { EmptyState } from './EmptyState';
 import { LoadingState } from './LoadingState';
 import { ErrorBanner } from './ErrorBanner';
 import { GLASS_PANEL, GLASS_PILL } from '../constants';
+import { useReducedMotion } from '../hooks/useReducedMotion';
 
 /** One row of GET /api/sprints/velocity (mirrors the backend contract). */
 export interface SprintVelocityEntry {
@@ -76,6 +77,20 @@ export function VelocityTrendChart() {
     Completed: Number(e.completed_points) || 0
   }));
 
+  const reducedMotion = useReducedMotion();
+
+  // D-H4: dynamic text alternative summarising the latest sprint + average.
+  const latest = recent[recent.length - 1];
+  const avgCompleted = recent.length > 0
+    ? Math.round(recent.reduce((s, e) => s + (Number(e.completed_points) || 0), 0) / recent.length)
+    : 0;
+  const velocitySummary = latest
+    ? `Velocity trend across ${recent.length} sprints. Latest: ${latest.name}, ` +
+      `committed ${Number(latest.committed_points) || 0}, ` +
+      `completed ${Number(latest.completed_points) || 0}. ` +
+      `Average completed ${avgCompleted} points per sprint.`
+    : 'Velocity trend chart';
+
   return (
     <section
       data-testid="velocity-trend-chart"
@@ -117,41 +132,63 @@ export function VelocityTrendChart() {
       ) : recent.length < 2 ? (
         <EmptyState>Not enough history yet — velocity trend needs at least 2 sprints.</EmptyState>
       ) : (
-        <div data-testid="velocity-chart" className="h-60 w-full mt-2 text-slate-500 dark:text-slate-400">
-          <ResponsiveContainer width="100%" height="100%">
-            <ComposedChart data={data} margin={{ top: 8, right: 8, left: -12, bottom: 0 }} barCategoryGap="28%">
-              <CartesianGrid strokeDasharray="3 3" stroke="currentColor" strokeOpacity={0.18} vertical={false} />
-              <XAxis
-                dataKey="name"
-                tick={{ fontSize: 10, fill: 'currentColor' }}
-                axisLine={false}
-                tickLine={false}
-                interval={0}
-              />
-              <YAxis
-                tick={{ fontSize: 10, fill: 'currentColor' }}
-                axisLine={false}
-                tickLine={false}
-                allowDecimals={false}
-                width={30}
-              />
-              <RechartsTooltip
-                content={<GlassChartTooltip />}
-                cursor={{ fill: 'currentColor', fillOpacity: 0.08 }}
-              />
-              <Bar dataKey="Committed" fill="#0a84ff" radius={[6, 6, 0, 0]} maxBarSize={26} name="Committed" />
-              <Bar dataKey="Completed" fill="#10b981" radius={[6, 6, 0, 0]} maxBarSize={26} name="Completed" />
-              <Line
-                type="monotone"
-                dataKey="Completed"
-                stroke="#047857"
-                strokeWidth={2}
-                dot={{ r: 3, fill: '#047857', strokeWidth: 0 }}
-                name="Completed trend"
-                tooltipType="none"
-              />
-            </ComposedChart>
-          </ResponsiveContainer>
+        <div data-testid="velocity-chart" className="h-60 w-full mt-2 text-slate-500 dark:text-slate-400" role="img" aria-label={velocitySummary}>
+          <div aria-hidden="true" className="h-full w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <ComposedChart data={data} margin={{ top: 8, right: 8, left: -12, bottom: 0 }} barCategoryGap="28%">
+                <CartesianGrid strokeDasharray="3 3" stroke="currentColor" strokeOpacity={0.18} vertical={false} />
+                <XAxis
+                  dataKey="name"
+                  tick={{ fontSize: 10, fill: 'currentColor' }}
+                  axisLine={false}
+                  tickLine={false}
+                  interval={0}
+                />
+                <YAxis
+                  tick={{ fontSize: 10, fill: 'currentColor' }}
+                  axisLine={false}
+                  tickLine={false}
+                  allowDecimals={false}
+                  width={30}
+                />
+                <RechartsTooltip
+                  content={<GlassChartTooltip />}
+                  cursor={{ fill: 'currentColor', fillOpacity: 0.08 }}
+                />
+                <Bar dataKey="Committed" fill="#0a84ff" radius={[6, 6, 0, 0]} maxBarSize={26} name="Committed" isAnimationActive={!reducedMotion} />
+                <Bar dataKey="Completed" fill="#10b981" radius={[6, 6, 0, 0]} maxBarSize={26} name="Completed" isAnimationActive={!reducedMotion} />
+                <Line
+                  type="monotone"
+                  dataKey="Completed"
+                  stroke="#047857"
+                  strokeWidth={2}
+                  dot={{ r: 3, fill: '#047857', strokeWidth: 0 }}
+                  name="Completed trend"
+                  tooltipType="none"
+                  isAnimationActive={!reducedMotion}
+                />
+              </ComposedChart>
+            </ResponsiveContainer>
+          </div>
+          <table className="sr-only">
+            <caption>{velocitySummary}</caption>
+            <thead>
+              <tr>
+                <th scope="col">Sprint</th>
+                <th scope="col">Committed</th>
+                <th scope="col">Completed</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.map(row => (
+                <tr key={row.name}>
+                  <th scope="row">{row.name}</th>
+                  <td>{row.Committed}</td>
+                  <td>{row.Completed}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       )}
     </section>
