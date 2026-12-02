@@ -270,10 +270,13 @@ export default function DashboardView({
             { label: 'Backlog', val: kpis.backlog, tip: 'Queued backlog tasks' },
             { label: 'Critical', val: kpis.criticalOpen, highlight: true, tip: 'Open critical tasks' }
           ].map(kpi => (
-            <GlassTooltip key={kpi.label} label={kpi.tip} className="block">
+            // Issue #93: KPI values narrow under view filters — the tooltip
+            // (visual) and sr-only suffix (screen readers) say so, matching
+            // the commitment line's '(in view)' qualifier.
+            <GlassTooltip key={kpi.label} label={`${kpi.tip}${filtersActive ? ' (in view)' : ''}`} className="block">
               <div className="rounded-2xl bg-white/15 backdrop-blur-md border border-white/25 px-3 py-2">
                 <p className={`text-[10px] uppercase tracking-wider font-semibold ${kpi.highlight ? 'text-rose-100' : 'text-white/75'}`}>{kpi.label}</p>
-                <p className="text-lg font-bold mt-0.5">{kpi.val}</p>
+                <p className="text-lg font-bold mt-0.5">{kpi.val}{filtersActive && <span className="sr-only"> (in view)</span>}</p>
               </div>
             </GlassTooltip>
           ))}
