@@ -49,6 +49,14 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks(id: string): string | undefined {
+          // NOTE: Astryx intentionally shares the entry chunk. Splitting
+          // @astryxdesign into its own chunk ALSO splits theme.css into a
+          // separate stylesheet that loads BEFORE the @layer order
+          // declaration, which per spec pins astryx-theme FIRST (lowest
+          // priority) — Tailwind preflight then beats component styles and
+          // buttons/inputs render unstyled. Do not re-split without moving
+          // the order declaration ahead of every stylesheet (e.g. an
+          // inline <style> in index.html).
           if (id.includes('node_modules/recharts')) return 'charts';
           if (
             id.includes('node_modules/react/') ||

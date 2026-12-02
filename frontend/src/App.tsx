@@ -1,5 +1,8 @@
 import { Suspense, lazy } from 'react';
+import { Theme } from '@astryxdesign/core/theme';
 import { AuthProvider, useAuth } from './auth/AuthContext';
+import { useDarkMode } from './hooks/useDarkMode';
+import { themes, defaultThemeSlug } from './astryx-themes';
 import LoginView from './views/LoginView';
 
 // MOB-LOW-C/C1: route-split — the authenticated app (Header, FilterBar,
@@ -8,7 +11,7 @@ import LoginView from './views/LoginView';
 // client-rendered LCP text doesn't wait on ~500KB of unused JS.
 const BoardApp = lazy(() => import('./BoardApp'));
 
-function AppGate() {
+function AppGate({ darkMode, toggleDarkMode }: { darkMode: boolean; toggleDarkMode: () => void }) {
   const { user, loading } = useAuth();
 
   if (loading) {
@@ -32,15 +35,20 @@ function AppGate() {
         </div>
       }
     >
-      <BoardApp />
+      <BoardApp darkMode={darkMode} toggleDarkMode={toggleDarkMode} />
     </Suspense>
   );
 }
 
 export default function App() {
+  // Astryx pilot: single dark-mode owner — the Theme mode and Tailwind's
+  // .dark class derive from the same state so they can never disagree.
+  const { darkMode, toggleDarkMode } = useDarkMode();
   return (
-    <AuthProvider>
-      <AppGate />
-    </AuthProvider>
+    <Theme theme={themes[defaultThemeSlug]} mode={darkMode ? 'dark' : 'light'}>
+      <AuthProvider>
+        <AppGate darkMode={darkMode} toggleDarkMode={toggleDarkMode} />
+      </AuthProvider>
+    </Theme>
   );
 }

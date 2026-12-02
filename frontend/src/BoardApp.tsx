@@ -3,7 +3,6 @@ import { AlertCircle } from 'lucide-react';
 import { PRIORITY_META } from './constants';
 import { api } from './api';
 import { patchCreatedTaskEpic, useBoard } from './hooks/useBoard';
-import { useDarkMode } from './hooks/useDarkMode';
 import { useHashRoute } from './hooks/useHashRoute';
 // MWG-M22: the 7 interaction-gated modals load on first open, not with the
 // initial BoardApp chunk. All seven are named exports, so each lazy boundary
@@ -77,8 +76,13 @@ function matchesViewFilters(t: Task, sprints: SprintConfig[], f: ViewFilters, ig
   return true;
 }
 
-export default function BoardApp() {
-  const { darkMode, toggleDarkMode } = useDarkMode();
+export default function BoardApp({
+  darkMode,
+  toggleDarkMode,
+}: {
+  darkMode: boolean;
+  toggleDarkMode: () => void;
+}) {
 
   // Hash-routed: refresh/deep-link preserves the view; nav clicks push
   // history entries so back/forward walks views. Unknown hash -> dashboard.

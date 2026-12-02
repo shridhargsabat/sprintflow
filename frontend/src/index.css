@@ -1,6 +1,12 @@
-@tailwind base;
+@import '@astryxdesign/core/reset.css';
+@import '@astryxdesign/core/astryx.css';
+@import '@astryxdesign/theme-neutral/theme.css';
+
+@layer tw-preflight {
+  @tailwind base; /* layered: astryx-theme wins over preflight (migration-setup) */
+}
 @tailwind components;
-@tailwind utilities;
+@tailwind utilities; /* unlayered: legacy utilities keep winning */
 
 /* MWG-H5: tell the UA both schemes are supported so root scrollbars, form
    controls, and canvas follow the theme (synced with the toggle in

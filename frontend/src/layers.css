@@ -1,0 +1,5 @@
+/* Astryx pilot: canonical cascade-layer order. Imported FIRST in main.tsx
+   (before index.css), per `astryx docs migration/migration-setup` — bundlers
+   hoist CSS @imports above inline code, so the order must live in its own
+   file to arrive before any layered content. */
+@layer reset, tw-preflight, astryx-base, astryx-theme;
