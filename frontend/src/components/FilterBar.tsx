@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import type { KeyboardEvent } from 'react';
-import { Search } from 'lucide-react';
-import Dropdown from './Dropdown';
+import { Selector } from '@astryxdesign/core/Selector';
+import { MultiSelector } from '@astryxdesign/core/MultiSelector';
+import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/SegmentedControl';
+import { TextInput } from '@astryxdesign/core/TextInput';
+import { Button } from '@astryxdesign/core/Button';
 import { GlassTooltip } from './GlassTooltip';
 import { api, type Tag, type UserDirectoryEntry } from '../api';
-import { GLASS_PANEL, GLASS_PILL } from '../constants';
+import { GLASS_PANEL } from '../constants';
 import { formatShortDate } from '../utils/format';
 import { resolveSprintName } from '../utils/sprint';
 import type { PriorityFilter, SprintConfig, TeamMember } from '../types';
@@ -85,6 +87,18 @@ export interface FilterBarProps {
   onEpicFilterChange?: (value: string) => void;
 }
 
+// Selector only emits null with hasClear (unused here), so null is dropped
+// to satisfy the parent's string-only callbacks.
+function ignoreNull(fn: (value: string) => void): (value: string | null) => void {
+  return (value: string | null): void => {
+    if (value !== null) fn(value);
+  };
+}
+
+// Astryx screen #2: filter controls migrated to Selector/MultiSelector/
+// SegmentedControl/TextInput/Button. Props, option-building, fail-soft
+// fetching, and epic wiring are unchanged from the pre-migration FilterBar;
+// only the rendered primitives changed.
 export default function FilterBar({
   sprintFilter,
   onSprintFilterChange,
@@ -118,25 +132,11 @@ export default function FilterBar({
   if (sprintFilter !== 'all' && sprintFilter !== 'Backlog' && !sprintOptions.some(o => o.value === sprintFilter)) {
     sprintOptions.splice(1, 0, { value: sprintFilter, label: resolveSprintName(sprints, sprintFilter) });
   }
-  // Dropdown exposes no open-state callback, so observe its trigger button's
-  // aria-expanded attribute: hides the "Filter by assignee" tooltip bubble
-  // while the Who menu is open (covers click toggle, option select, Escape,
-  // Tab, and outside-click closes without stale state).
+  // Tooltip-hide observer for the Who menu (kept from the custom-Dropdown
+  // era): no-ops gracefully when the trigger exposes no button[aria-expanded].
   const whoWrapRef = useRef<HTMLDivElement>(null);
   const [whoOpen, setWhoOpen] = useState(false);
   const priorities: PriorityFilter[] = ['all', 'critical', 'high', 'medium', 'low'];
-  const prioRefs = useRef<Array<HTMLButtonElement | null>>([]);
-  const onPrioKeyDown = (e: KeyboardEvent, idx: number): void => {
-    let next: number | null = null;
-    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') next = (idx + 1) % priorities.length;
-    else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') next = (idx - 1 + priorities.length) % priorities.length;
-    else if (e.key === 'Home') next = 0;
-    else if (e.key === 'End') next = priorities.length - 1;
-    if (next === null) return;
-    e.preventDefault();
-    onPriorityFilterChange(priorities[next]);
-    prioRefs.current[next]?.focus();
-  };
   const [directory, setDirectory] = useState<UserDirectoryEntry[]>([]);
   const [masterTags, setMasterTags] = useState<Tag[]>([]);
   const [epics, setEpics] = useState<EpicFilterOption[]>([]);
@@ -194,69 +194,70 @@ export default function FilterBar({
       <div className={`lg-enter lg-delay-1 rounded-[24px] px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 ${GLASS_PANEL}`}>
         <div className="flex flex-wrap items-center gap-2.5 flex-1 min-w-[240px]">
           <div className="shrink-0 min-w-44">
-            <Dropdown
+            <Selector
+              label="Filter by sprint"
+              isLabelHidden
               value={sprintFilter}
-              onChange={onSprintFilterChange}
+              onChange={ignoreNull(onSprintFilterChange)}
               options={sprintOptions}
-              ariaLabel="Filter by sprint"
-              className={`inline-flex w-full items-center justify-between gap-2 rounded-full px-3.5 py-1.5 text-xs font-semibold cursor-pointer ${GLASS_PILL}`}
+              size="sm"
+              variant="secondary"
             />
           </div>
 
           <div className="relative flex-1 max-w-xs min-w-[160px]">
-            <Search className="w-3.5 h-3.5 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none z-10" />
             <GlassTooltip label="Search tasks, IDs, tags" position="bottom" className="block w-full">
-              <input
+              <TextInput
+                label="Search tasks, IDs, tags"
+                isLabelHidden
                 type="search"
+                startIcon="search"
+                hasClear
                 value={searchQuery}
-                onChange={e => onSearchQueryChange(e.target.value)}
+                onChange={onSearchQueryChange}
                 placeholder="Search tasks, IDs, tags..."
-                aria-label="Search tasks, IDs, tags"
-                autoCorrect="off"
+                size="sm"
                 autoCapitalize="none"
-                spellCheck={false}
-                className={`w-full pl-9 pr-3.5 py-1.5 rounded-full text-xs field-text placeholder-slate-500 dark:placeholder-slate-400 ${GLASS_PILL}`}
+                hasAutoCorrect={false}
+                hasSpellCheck={false}
               />
             </GlassTooltip>
           </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-1 bg-slate-900/[0.05] dark:bg-white/[0.06] p-1 rounded-full border border-white/55 dark:border-white/10" role="radiogroup" aria-label="Filter by priority">
-            {priorities.map((p, i) => (
-              <GlassTooltip
+          <SegmentedControl
+            value={priorityFilter}
+            onChange={(v: string) => onPriorityFilterChange(v as PriorityFilter)}
+            label="Filter by priority"
+            size="sm"
+          >
+            {priorities.map(p => (
+              <SegmentedControlItem
                 key={p}
-                label={p === 'all' ? 'Show all priorities' : `Show ${p} priority only`}
-                position="bottom"
-              >
-                <button
-                  type="button"
-                  role="radio"
-                  aria-checked={priorityFilter === p}
-                  ref={(el) => { prioRefs.current[i] = el; }}
-                  onClick={() => onPriorityFilterChange(p)}
-                  onKeyDown={(e) => onPrioKeyDown(e, i)}
-                  className={`px-3 py-1 rounded-full text-[11px] capitalize transition-all ${
-                    priorityFilter === p
-                      ? 'font-semibold bg-white/90 dark:bg-white/20 text-blue-600 dark:text-white shadow-sm'
-                      : 'font-medium text-slate-600 dark:text-slate-300'
-                  }`}
-                >
-                  {p}
-                </button>
-              </GlassTooltip>
+                value={p}
+                label={p === 'all' ? 'All' : p[0].toUpperCase() + p.slice(1)}
+              />
             ))}
-          </div>
+          </SegmentedControl>
 
           <div className="shrink-0 min-w-36" ref={whoWrapRef}>
             <GlassTooltip label="Filter by assignee" position="bottom" className="block w-full" hide={whoOpen}>
-              <Dropdown
+              <Selector
+                label="Filter by assignee"
+                isLabelHidden
                 value={assigneeFilter}
-                onChange={onAssigneeFilterChange}
-                searchable
+                onChange={ignoreNull(onAssigneeFilterChange)}
+                hasSearch
                 searchPlaceholder="Search people…"
-                options={[{ value: 'all', label: 'Who: Everyone' }, ...team.map(m => ({ value: m.id, label: m.linkedUser ? `${m.name} · ${m.linkedUser.email}` : m.name, group: 'Team members' })), ...directory.map(u => ({ value: `user:${u.id}`, label: `${u.name} · ${u.email}`, group: 'Login users' }))]}
-                className={`inline-flex w-full items-center justify-between gap-2 rounded-full px-3.5 py-1.5 text-xs font-medium cursor-pointer ${GLASS_PILL}`}
+                placeholder="Who: Everyone"
+                size="sm"
+                variant="secondary"
+                options={[
+                  { value: 'all', label: 'Who: Everyone' },
+                  { type: 'section', title: 'Team members', options: team.map(m => ({ value: m.id, label: m.linkedUser ? `${m.name} · ${m.linkedUser.email}` : m.name })) },
+                  { type: 'section', title: 'Login users', options: directory.map(u => ({ value: `user:${u.id}`, label: `${u.name} · ${u.email}` })) }
+                ]}
               />
             </GlassTooltip>
           </div>
@@ -264,40 +265,42 @@ export default function FilterBar({
           {masterTags.length > 0 && (
             <div className="shrink-0 min-w-36">
               <GlassTooltip label="Filter by tags (match any)" position="bottom" className="block w-full">
-                <Dropdown
-                  multi
+                <MultiSelector
+                  label="Filter by tags"
+                  isLabelHidden
                   value={tagFilter}
                   onChange={onTagFilterChange}
-                  searchable
+                  hasSearch
                   searchPlaceholder="Search tags…"
                   placeholder="Tags: All"
+                  size="sm"
+                  variant="secondary"
                   options={masterTags.map(t => ({ value: t.name, label: `${t.name} (${t.taskCount ?? 0})` }))}
-                  className={`inline-flex w-full items-center justify-between gap-2 rounded-full px-3.5 py-1.5 text-xs font-medium cursor-pointer ${GLASS_PILL}`}
                 />
               </GlassTooltip>
             </div>
           )}
 
           {hasActiveFilters && (
-            <button type="button" onClick={handleClearFilters} className="px-3 py-1.5 rounded-full text-xs font-semibold text-blue-600 dark:text-blue-300 hover:bg-blue-500/10">
-              Clear
-            </button>
+            <Button label="Clear" variant="ghost" size="sm" onClick={handleClearFilters} />
           )}
           {epicFilter !== 'all' && !hasActiveFilters && (
-            <button type="button" onClick={handleClearFilters} className="px-3 py-1.5 rounded-full text-xs font-semibold text-blue-600 dark:text-blue-300 hover:bg-blue-500/10">
-              Clear
-            </button>
+            <Button label="Clear" variant="ghost" size="sm" onClick={handleClearFilters} />
           )}
         </div>
         {epics.length > 0 && (
           <div className="flex flex-wrap items-center gap-2 w-full">
             <div className="shrink-0 min-w-44">
               <GlassTooltip label="Filter by epic" position="bottom" className="block w-full">
-                <Dropdown
+                <Selector
+                  label="Filter by epic"
+                  isLabelHidden
                   value={epicFilter}
-                  onChange={handleEpicFilterChange}
-                  searchable
+                  onChange={ignoreNull(handleEpicFilterChange)}
+                  hasSearch
                   searchPlaceholder="Search epics…"
+                  size="sm"
+                  variant="secondary"
                   options={[
                     { value: 'all', label: 'Epic: All' },
                     ...epics.map(e => ({
@@ -305,7 +308,6 @@ export default function FilterBar({
                       label: `Epic: ${e.name} (${e.taskCount ?? 0})`
                     }))
                   ]}
-                  className={`inline-flex w-full items-center justify-between gap-2 rounded-full px-3.5 py-1.5 text-xs font-medium cursor-pointer ${GLASS_PILL}`}
                 />
               </GlassTooltip>
             </div>
