@@ -163,13 +163,21 @@ def test_put_capacity_patch_semantics(client):
 # ---------- invalid -> 422 ----------
 
 
-@pytest.mark.parametrize("bad", [-1, -100, "abc", "10", 2.5, True, False, [5], {"v": 5}])
+@pytest.mark.parametrize("bad", [-1, -100, "abc", "10", 2.5, True, False, [5], {"v": 5}, 10000, 10**30])
 def test_post_capacity_invalid_422(client, bad):
     resp = client.post("/api/team", json={"name": "Bad Cap", "capacity_points": bad})
     assert resp.status_code == 422, f"{bad!r} -> {resp.status_code}: {resp.text}"
 
 
-@pytest.mark.parametrize("bad", [-1, "abc", "10", 2.5, True])
+def test_post_capacity_boundary_9999_accepted(client):
+    resp = client.post(
+        "/api/team", json={"name": "Max Cap", "capacity_points": 9999}
+    )
+    assert resp.status_code == 201, resp.text
+    assert resp.json()["capacity_points"] == 9999
+
+
+@pytest.mark.parametrize("bad", [-1, "abc", "10", 2.5, True, 10000])
 def test_put_capacity_invalid_422_and_stored_untouched(client, bad):
     created = client.post(
         "/api/team", json={"name": "Keep Cap", "capacity_points": 8}

@@ -196,7 +196,7 @@ export function TeamModal({ team, tasks, newMemberName, newMemberRole, onNameCha
       setRowErrors(prev => ({ ...prev, [member.id]: 'Name is required' }));
       return;
     }
-    // D-M9: empty = unset (clears to NULL); otherwise a whole number >= 0.
+    // D-M9: empty = unset (clears to NULL); otherwise a whole number 0–9999.
     const capRaw = draft.capacity.trim();
     let capacity_points: number | null = null;
     if (capRaw !== '') {
@@ -205,6 +205,12 @@ export function TeamModal({ team, tasks, newMemberName, newMemberRole, onNameCha
         return;
       }
       capacity_points = Number(capRaw);
+      // Upper bound (issue #91): digit strings past MAX_SAFE_INTEGER would
+      // serialize as exponents and 422 on the backend — catch them here.
+      if (!Number.isSafeInteger(capacity_points) || capacity_points > 9999) {
+        setRowErrors(prev => ({ ...prev, [member.id]: 'Capacity must be ≤ 9999 pts (or empty for unset)' }));
+        return;
+      }
     }
     setSavingId(member.id);
     setRowErrors(prev => {
@@ -403,6 +409,7 @@ export function TeamModal({ team, tasks, newMemberName, newMemberRole, onNameCha
                             type="number"
                             inputMode="numeric"
                             min={0}
+                            max={9999}
                             step={1}
                             value={draft.capacity}
                             onChange={e => setDraft(d => ({ ...d, capacity: e.target.value }))}

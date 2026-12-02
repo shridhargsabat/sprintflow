@@ -110,9 +110,9 @@ class MemberPayload(BaseModel):
     color: Optional[str] = Field(default=None, max_length=40)
     userId: Optional[int] = None
     # D-M9: per-member sprint capacity in story points. Omitted = keep on
-    # PUT / NULL on POST; explicit null clears. Strict integer >= 0 —
-    # anything else (bool, str, float, negative) is a 422.
-    capacity_points: Optional[int] = Field(default=None, ge=0)
+    # PUT / NULL on POST; explicit null clears. Strict integer 0–9999 —
+    # anything else (bool, str, float, negative, > 9999) is a 422.
+    capacity_points: Optional[int] = Field(default=None, ge=0, le=9999)
 
     @field_validator("capacity_points", mode="before")
     @classmethod
@@ -122,7 +122,7 @@ class MemberPayload(BaseModel):
         # Strict: only real ints pass (ValueError -> 422, even for values
         # pydantic would coerce, e.g. "10", 10.0, or True).
         if isinstance(value, bool) or not isinstance(value, int):
-            raise ValueError(f"capacity_points must be an integer >= 0, got {value!r}")
+            raise ValueError(f"capacity_points must be an integer 0-9999, got {value!r}")
         return value
 
     @field_validator("userId", mode="before")

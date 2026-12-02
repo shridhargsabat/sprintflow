@@ -324,11 +324,15 @@ export default function DashboardView({
             const loadEntry = sprintLoad?.find(e => e.type === 'member' && String(e.id) === member.id);
             const assignedPts = loadEntry ? loadEntry.assigned_points : pts;
             const capacity = loadEntry?.capacity ?? null;
-            const hasCapacity = capacity !== null && capacity > 0;
-            const overCapacity = hasCapacity && assignedPts > (capacity as number);
-            const barPct = hasCapacity
-              ? Math.min(100, Math.round((assignedPts / (capacity as number)) * 100))
-              : Math.min(100, Math.round((assignedPts / 13) * 100));
+            // Explicit 0 IS a capacity (backend distinguishes it from NULL);
+            // the bar just can't divide by it: any load on 0 reads as full.
+            const hasCapacity = capacity !== null;
+            const overCapacity = capacity !== null && (capacity === 0 ? assignedPts > 0 : assignedPts > capacity);
+            const barPct = capacity === null
+              ? Math.min(100, Math.round((assignedPts / 13) * 100))
+              : capacity === 0
+                ? (assignedPts > 0 ? 100 : 0)
+                : Math.min(100, Math.round((assignedPts / capacity) * 100));
             const barClass = overCapacity
               ? 'bg-rose-500'
               : barPct >= 85 ? 'bg-rose-500' : barPct >= 55 ? 'bg-blue-500' : 'bg-emerald-500';

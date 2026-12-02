@@ -23,7 +23,59 @@ const KanbanView = lazy(() => import('./views/KanbanView'));
 const BacklogView = lazy(() => import('./views/BacklogView'));
 const ReportsView = lazy(() => import('./views/ReportsView'));
 const MyWorkView = lazy(() => import('./views/MyWorkView'));
-import type { PriorityFilter, Task, TaskFormValues, TaskModalState, TaskStatus } from './types';
+import type { PriorityFilter, SprintConfig, Task, TaskFormValues, TaskModalState, TaskStatus } from './types';
+
+interface ViewFilters {
+  sprintFilter: string;
+  priorityFilter: PriorityFilter;
+  assigneeFilter: string;
+  tagFilter: string[];
+  searchQuery: string;
+  epicFilter: string;
+  epicTaskMap: Map<string, string>;
+  epicMapReady: boolean;
+}
+
+/**
+ * Shared view-filter predicate (issue #91): filteredTasks and
+ * filteredBacklogTasks must stay identical except the sprint block —
+ * backlog is definitionally outside sprints, so backlog widgets ignore it.
+ */
+function matchesViewFilters(t: Task, sprints: SprintConfig[], f: ViewFilters, ignoreSprint = false): boolean {
+  if (!ignoreSprint && f.sprintFilter !== 'all') {
+    if (f.sprintFilter === 'Backlog') {
+      if (t.sprint !== 'Backlog' && t.status !== 'backlog') return false;
+    } else {
+      // Match by id OR name: tasks store stable ids, but legacy values
+      // may hold a pre-rename name — both must keep matching the filter.
+      const cfg = sprints.find(s => s.id === f.sprintFilter || s.name === f.sprintFilter);
+      const accepted = cfg ? [cfg.id, cfg.name] : [f.sprintFilter];
+      if (!accepted.includes(t.sprint)) return false;
+    }
+  }
+  if (f.priorityFilter !== 'all' && t.priority !== f.priorityFilter) return false;
+  if (f.assigneeFilter !== 'all') {
+    const assignees = t.assignees ?? [];
+    if (f.assigneeFilter.startsWith('user:')) {
+      const uid = f.assigneeFilter.slice(5);
+      if (!assignees.some(a => a.type === 'user' && String(a.id) === uid)) return false;
+    } else if (!assignees.some(a => a.type === 'member' && String(a.id) === f.assigneeFilter)) {
+      return false;
+    }
+  }
+  if (f.tagFilter.length > 0) {
+    const names = t.tags ?? [];
+    if (!f.tagFilter.some(x => names.includes(x))) return false;
+  }
+  if (f.searchQuery.trim()) {
+    const q = f.searchQuery.trim().toLowerCase();
+    const who = (t.assignees ?? []).map(a => `${a.name} ${a.email ?? ''}`).join(' ');
+    const hay = [t.id, t.title, t.description, (t.tags ?? []).join(' '), who, t.sprint].join(' ').toLowerCase();
+    if (!hay.includes(q)) return false;
+  }
+  if (f.epicFilter !== 'all' && f.epicMapReady && f.epicTaskMap.get(t.id) !== f.epicFilter) return false;
+  return true;
+}
 
 export default function BoardApp() {
   const { darkMode, toggleDarkMode } = useDarkMode();
@@ -129,42 +181,10 @@ export default function BoardApp() {
     setEpicFilter('all');
   };
 
+  const viewFilters: ViewFilters = { sprintFilter, priorityFilter, assigneeFilter, tagFilter, searchQuery, epicFilter, epicTaskMap, epicMapReady };
+
   const filteredTasks = useMemo(() => {
-    return board.tasks.filter(t => {
-      if (sprintFilter !== 'all') {
-        if (sprintFilter === 'Backlog') {
-          if (t.sprint !== 'Backlog' && t.status !== 'backlog') return false;
-        } else {
-          // Match by id OR name: tasks store stable ids, but legacy values
-          // may hold a pre-rename name — both must keep matching the filter.
-          const cfg = board.sprints.find(s => s.id === sprintFilter || s.name === sprintFilter);
-          const accepted = cfg ? [cfg.id, cfg.name] : [sprintFilter];
-          if (!accepted.includes(t.sprint)) return false;
-        }
-      }
-      if (priorityFilter !== 'all' && t.priority !== priorityFilter) return false;
-      if (assigneeFilter !== 'all') {
-        const assignees = t.assignees ?? [];
-        if (assigneeFilter.startsWith('user:')) {
-          const uid = assigneeFilter.slice(5);
-          if (!assignees.some(a => a.type === 'user' && String(a.id) === uid)) return false;
-        } else if (!assignees.some(a => a.type === 'member' && String(a.id) === assigneeFilter)) {
-          return false;
-        }
-      }
-      if (tagFilter.length > 0) {
-        const names = t.tags ?? [];
-        if (!tagFilter.some(f => names.includes(f))) return false;
-      }
-      if (searchQuery.trim()) {
-        const q = searchQuery.trim().toLowerCase();
-        const who = (t.assignees ?? []).map(a => `${a.name} ${a.email ?? ''}`).join(' ');
-        const hay = [t.id, t.title, t.description, (t.tags ?? []).join(' '), who, t.sprint].join(' ').toLowerCase();
-        if (!hay.includes(q)) return false;
-      }
-      if (epicFilter !== 'all' && epicMapReady && epicTaskMap.get(t.id) !== epicFilter) return false;
-      return true;
-    });
+    return board.tasks.filter(t => matchesViewFilters(t, board.sprints, viewFilters));
   }, [board.tasks, board.sprints, sprintFilter, priorityFilter, assigneeFilter, tagFilter, searchQuery, epicFilter, epicTaskMap, epicMapReady]);
 
   const allBacklogTasks = useMemo(
@@ -177,31 +197,8 @@ export default function BoardApp() {
   // backlog is definitionally outside sprints, so a sprint pick must never
   // narrow the Backlog KPI or Priority Backlog widget.
   const filteredBacklogTasks = useMemo(() => {
-    return allBacklogTasks.filter(t => {
-      if (priorityFilter !== 'all' && t.priority !== priorityFilter) return false;
-      if (assigneeFilter !== 'all') {
-        const assignees = t.assignees ?? [];
-        if (assigneeFilter.startsWith('user:')) {
-          const uid = assigneeFilter.slice(5);
-          if (!assignees.some(a => a.type === 'user' && String(a.id) === uid)) return false;
-        } else if (!assignees.some(a => a.type === 'member' && String(a.id) === assigneeFilter)) {
-          return false;
-        }
-      }
-      if (tagFilter.length > 0) {
-        const names = t.tags ?? [];
-        if (!tagFilter.some(f => names.includes(f))) return false;
-      }
-      if (searchQuery.trim()) {
-        const q = searchQuery.trim().toLowerCase();
-        const who = (t.assignees ?? []).map(a => `${a.name} ${a.email ?? ''}`).join(' ');
-        const hay = [t.id, t.title, t.description, (t.tags ?? []).join(' '), who, t.sprint].join(' ').toLowerCase();
-        if (!hay.includes(q)) return false;
-      }
-      if (epicFilter !== 'all' && epicMapReady && epicTaskMap.get(t.id) !== epicFilter) return false;
-      return true;
-    });
-  }, [allBacklogTasks, priorityFilter, assigneeFilter, tagFilter, searchQuery, epicFilter, epicTaskMap, epicMapReady]);
+    return allBacklogTasks.filter(t => matchesViewFilters(t, board.sprints, viewFilters, true));
+  }, [allBacklogTasks, board.sprints, priorityFilter, assigneeFilter, tagFilter, searchQuery, epicFilter, epicTaskMap, epicMapReady]);
 
   const hasActiveFilters = priorityFilter !== 'all' || assigneeFilter !== 'all' || tagFilter.length > 0 || searchQuery.trim() !== '' || sprintFilter !== defaultSprintFilter || epicFilter !== 'all';
 
