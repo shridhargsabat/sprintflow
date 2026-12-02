@@ -119,10 +119,13 @@ export function Modal({
   }, []);
 
   const handleBackdropClick = (e: ReactMouseEvent<HTMLDialogElement>): void => {
-    // Backdrop clicks land outside .lg-modal-panel (dialog padding /
-    // backdrop area); pointer-position check keeps panel clicks open.
-    const t = e.target;
-    if (!(t instanceof Element) || !t.closest('.lg-modal-panel')) closeRef.current();
+    // Backdrop clicks target the <dialog> element itself (backdrop
+    // pseudo-element + dialog padding). Anything else — panel content or a
+    // portaled dropdown/calendar/time menu (direct <dialog> children via
+    // dialogAwarePortalTarget, OUTSIDE .lg-modal-panel) — must keep the
+    // modal open. The old closest('.lg-modal-panel') check closed the modal
+    // on every in-modal menu selection (e.g. Start-from-template).
+    if (e.target === e.currentTarget) closeRef.current();
   };
 
   const close =
