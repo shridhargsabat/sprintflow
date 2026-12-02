@@ -1,19 +1,36 @@
 import { useEffect, useState } from 'react';
 import { ArrowUpToLine, Calendar, ExternalLink, Pencil, Plus, X } from 'lucide-react';
+import { Badge } from '@astryxdesign/core/Badge';
+import { Button } from '@astryxdesign/core/Button';
+import { Selector } from '@astryxdesign/core/Selector';
 import { api } from '../api';
 import { usePermissions } from '../auth/usePermissions';
-import { GLASS_PILL, PRIORITY_META, STATUS_COLUMNS } from '../constants';
+import { PRIORITY_META, STATUS_COLUMNS } from '../constants';
 import { getDueMeta, getInitials } from '../utils/format';
-import type { Task, SprintConfig, TaskLinkKind, TaskLinkSummary, TaskPRLink, ToastType } from '../types';
+import type { Task, SprintConfig, TaskLinkKind, TaskLinkSummary, TaskPRLink, TaskPriority, TaskStatus, ToastType } from '../types';
 import GlassTooltip from './GlassTooltip';
 import AssigneeCluster, { assigneeColor } from './AssigneeCluster';
-import Dropdown from './Dropdown';
 import TaskActivityTimeline from './TaskActivityTimeline';
 import TaskComments from './TaskComments';
 import TaskTimeLog from './TaskTimeLog';
 import { Modal, MODAL_CLOSE_BUTTON_CLASS } from './Modal';
 import { EyebrowBadge } from './EyebrowBadge';
 import { resolveSprintName } from '../utils/sprint';
+
+const STATUS_BADGE_VARIANT: Record<TaskStatus, 'neutral' | 'info' | 'blue' | 'warning' | 'success'> = {
+  backlog: 'neutral',
+  todo: 'info',
+  in_progress: 'blue',
+  in_review: 'warning',
+  done: 'success',
+};
+
+const PRIORITY_BADGE_VARIANT: Record<TaskPriority, 'error' | 'warning' | 'blue' | 'neutral'> = {
+  critical: 'error',
+  high: 'warning',
+  medium: 'blue',
+  low: 'neutral',
+};
 
 interface TaskDetailsModalProps {
   task: Task;
@@ -179,28 +196,28 @@ export function TaskDetailsModal({ task, tasks, sprints, onClose, onEdit, onDele
             <button type="button" onClick={() => onDelete(task.id)} className="w-full md:w-auto px-4 py-2 rounded-full text-xs font-semibold pointer-coarse:min-h-[44px] text-rose-600 hover:bg-rose-500/10 outline-none focus-visible:ring-2 focus-visible:ring-blue-500/50">Delete Task</button>
           </GlassTooltip>
           <div className="flex flex-col md:flex-row md:items-center gap-2 w-full md:w-auto">
-            <button type="button" onClick={onClose} className={`w-full md:w-auto px-4 py-2 rounded-full text-xs font-semibold pointer-coarse:min-h-[44px] ${GLASS_PILL}`}>Close</button>
+            <Button variant="secondary" size="sm" onClick={onClose} label="Close" className="w-full md:w-auto pointer-coarse:min-h-[44px]" />
             {task.status === 'backlog' && (
               <GlassTooltip label="Pull into sprint" className="flex md:inline-flex">
-                <button
-                  type="button"
+                <Button
+                  variant="secondary"
+                  size="sm"
                   onClick={() => onPromote(task.id)}
-                  className={`w-full md:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-full text-xs font-semibold pointer-coarse:min-h-[44px] ${GLASS_PILL}`}
-                >
-                  <ArrowUpToLine className="w-3.5 h-3.5" />
-                  Pull to Sprint
-                </button>
+                  label="Pull to Sprint"
+                  icon={<ArrowUpToLine className="w-3.5 h-3.5" />}
+                  className="w-full md:w-auto pointer-coarse:min-h-[44px]"
+                />
               </GlassTooltip>
             )}
             <GlassTooltip label="Edit this task" className="flex md:inline-flex">
-              <button
-                type="button"
+              <Button
+                variant="primary"
+                size="sm"
                 onClick={onEdit}
-                className="w-full md:w-auto inline-flex items-center justify-center gap-1.5 px-5 py-2 rounded-full text-xs font-semibold pointer-coarse:min-h-[44px] bg-gradient-to-b from-[#0a84ff] to-[#0066dc] text-white"
-              >
-                <Pencil className="w-3.5 h-3.5" />
-                Edit Task
-              </button>
+                label="Edit Task"
+                icon={<Pencil className="w-3.5 h-3.5" />}
+                className="w-full md:w-auto pointer-coarse:min-h-[44px]"
+              />
             </GlassTooltip>
           </div>
         </div>
@@ -221,25 +238,21 @@ export function TaskDetailsModal({ task, tasks, sprints, onClose, onEdit, onDele
 
           <div className="flex flex-wrap items-center gap-2">
             {statusMeta && (
-              <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold ${statusMeta.badge}`}>
-                <span className={`w-1.5 h-1.5 rounded-full ${statusMeta.dot}`} />
-                {statusMeta.label}
-              </span>
+              <Badge
+                variant={STATUS_BADGE_VARIANT[task.status]}
+                label={statusMeta.label}
+                icon={<span className={`w-1.5 h-1.5 rounded-full ${statusMeta.dot}`} />}
+              />
             )}
-            <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold border ${priorityMeta.pill}`}>
-              <span className={`w-1.5 h-1.5 rounded-full ${priorityMeta.dot}`} />
-              {priorityMeta.label}
-            </span>
-            <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-semibold text-slate-700 dark:text-slate-200 ${GLASS_PILL}`}>
-              {resolveSprintName(sprints, task.sprint)}
-            </span>
-            <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-semibold text-slate-700 dark:text-slate-200 ${GLASS_PILL}`}>
-              {task.points} {task.points === 1 ? 'pt' : 'pts'}
-            </span>
+            <Badge
+              variant={PRIORITY_BADGE_VARIANT[task.priority]}
+              label={priorityMeta.label}
+              icon={<span className={`w-1.5 h-1.5 rounded-full ${priorityMeta.dot}`} />}
+            />
+            <Badge variant="neutral" label={resolveSprintName(sprints, task.sprint)} />
+            <Badge variant="neutral" label={`${task.points} ${task.points === 1 ? 'pt' : 'pts'}`} />
             {(task.tags ?? []).map(name => (
-              <span key={name} className={`inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-semibold text-slate-700 dark:text-slate-200 ${GLASS_PILL}`}>
-                {name}
-              </span>
+              <Badge key={name} variant="neutral" label={name} />
             ))}
           </div>
 
@@ -307,34 +320,38 @@ export function TaskDetailsModal({ task, tasks, sprints, onClose, onEdit, onDele
             )}
             {canEdit && (
               <div className="mt-2 flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
+                <Button
+                  variant="secondary"
+                  size="sm"
                   onClick={() => onAddSubtask(task)}
                   data-testid="subtask-add"
-                  className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-semibold pointer-coarse:min-h-[44px] ${GLASS_PILL}`}
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  Add subtask
-                </button>
+                  label="Add subtask"
+                  icon={<Plus className="w-3.5 h-3.5" />}
+                  className="pointer-coarse:min-h-[44px]"
+                />
                 {linking === 'subtask' ? (
-                  <Dropdown
-                    searchable
-                    searchPlaceholder="Search tasks…"
-                    placeholder="Pick a task…"
-                    value=""
-                    onChange={(v) => { if (v) void handleLink(v, 'subtask'); }}
-                    options={subtaskOptions}
-                    className="inline-flex min-w-[220px] max-w-full items-center justify-between gap-2 rounded-2xl px-3 py-2 text-base md:text-xs pointer-coarse:min-h-[44px] bg-slate-900/[0.05] dark:bg-black/25 backdrop-blur-xl border border-white/60 dark:border-white/[0.14] outline-none transition focus:border-blue-400/60 focus-visible:ring-2 focus-visible:ring-blue-500/50 field-text"
-                  />
+                  <div className="inline-flex min-w-[220px] max-w-full">
+                    <Selector
+                      label="Link an existing task as a subtask"
+                      isLabelHidden
+                      hasSearch
+                      searchPlaceholder="Search tasks…"
+                      placeholder="Pick a task…"
+                      value={undefined}
+                      onChange={(v) => { if (v) void handleLink(v, 'subtask'); }}
+                      options={subtaskOptions}
+                      variant="input"
+                    />
+                  </div>
                 ) : (
-                  <button
-                    type="button"
+                  <Button
+                    variant="secondary"
+                    size="sm"
                     onClick={() => setLinking('subtask')}
                     data-testid="subtask-link"
-                    className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-semibold pointer-coarse:min-h-[44px] ${GLASS_PILL}`}
-                  >
-                    Link existing…
-                  </button>
+                    label="Link existing…"
+                    className="pointer-coarse:min-h-[44px]"
+                  />
                 )}
               </div>
             )}
@@ -362,24 +379,28 @@ export function TaskDetailsModal({ task, tasks, sprints, onClose, onEdit, onDele
             {canEdit && (
               <div className="mt-2 flex flex-wrap items-center gap-2">
                 {linking === 'related' ? (
-                  <Dropdown
-                    searchable
-                    searchPlaceholder="Search tasks…"
-                    placeholder="Pick a task…"
-                    value=""
-                    onChange={(v) => { if (v) void handleLink(v, 'related'); } }
-                    options={relatedOptions}
-                    className="inline-flex min-w-[220px] max-w-full items-center justify-between gap-2 rounded-2xl px-3 py-2 text-base md:text-xs pointer-coarse:min-h-[44px] bg-slate-900/[0.05] dark:bg-black/25 backdrop-blur-xl border border-white/60 dark:border-white/[0.14] outline-none transition focus:border-blue-400/60 focus-visible:ring-2 focus-visible:ring-blue-500/50 field-text"
-                  />
+                  <div className="inline-flex min-w-[220px] max-w-full">
+                    <Selector
+                      label="Link an existing task as related"
+                      isLabelHidden
+                      hasSearch
+                      searchPlaceholder="Search tasks…"
+                      placeholder="Pick a task…"
+                      value={undefined}
+                      onChange={(v) => { if (v) void handleLink(v, 'related'); } }
+                      options={relatedOptions}
+                      variant="input"
+                    />
+                  </div>
                 ) : (
-                  <button
-                    type="button"
+                  <Button
+                    variant="secondary"
+                    size="sm"
                     onClick={() => setLinking('related')}
                     data-testid="related-link"
-                    className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-semibold pointer-coarse:min-h-[44px] ${GLASS_PILL}`}
-                  >
-                    Link related…
-                  </button>
+                    label="Link related…"
+                    className="pointer-coarse:min-h-[44px]"
+                  />
                 )}
               </div>
             )}
@@ -444,16 +465,16 @@ export function TaskDetailsModal({ task, tasks, sprints, onClose, onEdit, onDele
                   data-testid="pr-number-input"
                   className="w-20 rounded-2xl px-3 py-2 text-base md:text-xs pointer-coarse:min-h-[44px] bg-slate-900/[0.05] dark:bg-black/25 backdrop-blur-xl border border-white/60 dark:border-white/[0.14] outline-none transition focus:border-blue-400/60 focus-visible:ring-2 focus-visible:ring-blue-500/50 field-text"
                 />
-                <button
-                  type="button"
+                <Button
+                  variant="secondary"
+                  size="sm"
                   onClick={() => { void handleAddPR(); }}
-                  disabled={prAdding}
+                  isLoading={prAdding}
                   data-testid="pr-add"
-                  className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-semibold pointer-coarse:min-h-[44px] ${GLASS_PILL}`}
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  Link PR
-                </button>
+                  label="Link PR"
+                  icon={<Plus className="w-3.5 h-3.5" />}
+                  className="pointer-coarse:min-h-[44px]"
+                />
               </div>
             )}
           </div>

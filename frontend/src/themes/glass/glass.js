@@ -367,8 +367,11 @@ export const glassTheme = {
     },
     "badge": {
       "variant:neutral": {
-        "backgroundColor": "var(--color-background-gray)",
-        "color": "var(--color-text-gray)"
+        "backgroundColor": "light-dark(rgba(255,255,255,0.62), rgba(255,255,255,0.10))",
+        "color": "light-dark(#334155, #e2e8f0)",
+        "backdropFilter": "blur(20px) saturate(1.5)",
+        "border": "1px solid light-dark(rgba(255,255,255,0.85), rgba(255,255,255,0.20))",
+        "boxShadow": "light-dark(inset 0 1px 0 rgba(255,255,255,0.95), inset 0 1px 0 rgba(255,255,255,0.30))"
       },
       "variant:red": {
         "backgroundColor": "var(--color-background-red)",
