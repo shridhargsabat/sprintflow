@@ -61,6 +61,12 @@ jobs:
           cd frontend
           npm audit --audit-level=high
 
+      - name: Frontend - Astryx doctor
+        # Skill gate (astryx-standard): fail the gate on theme/wiring drift.
+        run: |
+          cd frontend
+          npm run astryx -- doctor
+
   # ── Backend: Python deps + pytest (no DB service needed — SQLite) ─────────
   backend-check:
     runs-on: ubuntu-latest

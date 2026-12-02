@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Selector } from '@astryxdesign/core/Selector';
 import { MultiSelector } from '@astryxdesign/core/MultiSelector';
+import type { MultiSelectorChange } from '@astryxdesign/core/MultiSelector';
 import { TextInput } from '@astryxdesign/core/TextInput';
 import { TextArea } from '@astryxdesign/core/TextArea';
 import { Button } from '@astryxdesign/core/Button';
@@ -104,12 +105,6 @@ function onString(fn: (value: string) => void): (value: string | null) => void {
   };
 }
 
-// Structural subset of the MultiSelector create descriptor ({type:'create',
-// query}) — enough to route create-new without importing internal types.
-interface CreateChange {
-  type: string;
-  query?: string;
-}
 
 // Astryx screen #4: form fields migrated to Selector/MultiSelector/
 // TextInput/TextArea/Button with visible built-in labels. State, effects,
@@ -243,17 +238,17 @@ export function TaskModal({ task, defaultStatus, defaultSprint, sprints, team, p
     }
   };
 
-  const handleAssigneeChange = (value: string[], change?: CreateChange): void => {
+  const handleAssigneeChange = (value: string[], change?: MultiSelectorChange): void => {
     if (change !== undefined && change.type === 'create') {
-      void createMemberFromQuery(change.query ?? '');
+      void createMemberFromQuery(change.query);
       return;
     }
     setAssigneeKeys(value);
   };
 
-  const handleTagsChange = (value: string[], change?: CreateChange): void => {
+  const handleTagsChange = (value: string[], change?: MultiSelectorChange): void => {
     if (change !== undefined && change.type === 'create') {
-      void createTagFromQuery(change.query ?? '');
+      void createTagFromQuery(change.query);
       return;
     }
     setTags(value);
@@ -424,7 +419,7 @@ export function TaskModal({ task, defaultStatus, defaultSprint, sprints, team, p
             </div>
             {!epicsFailed && epics !== null && (
               <div>
-                <label id="task-epic-label" htmlFor="task-epic" className="flex items-center gap-1.5 text-xs font-semibold mb-1">
+                <label id="task-epic-label" className="flex items-center gap-1.5 text-xs font-semibold mb-1">
                   Epic
                   <span
                     aria-hidden="true"
@@ -501,8 +496,8 @@ export function TaskModal({ task, defaultStatus, defaultSprint, sprints, team, p
               <button type="button" onClick={() => onDelete(task.id)} className="px-4 py-2 rounded-full text-xs font-semibold pointer-coarse:min-h-[44px] text-rose-600 hover:bg-rose-500/10">Delete Task</button>
             ) : <div />}
             <div className="flex items-center gap-2">
-              <Button label="Cancel" variant="secondary" size="sm" onClick={onClose} />
-              <Button label="Save Task" variant="primary" size="sm" type="submit" />
+              <Button label="Cancel" variant="secondary" size="sm" onClick={onClose} className="pointer-coarse:min-h-[44px]" />
+              <Button label="Save Task" variant="primary" size="sm" type="submit" className="pointer-coarse:min-h-[44px]" />
             </div>
           </div>
         </form>
