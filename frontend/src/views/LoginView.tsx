@@ -152,7 +152,7 @@ export default function LoginView(): ReactElement {
                     type="button"
                     onClick={() => setShowPassword(s => !s)}
                     aria-label={showPassword ? 'Hide password' : 'Show password'}
-                    className="absolute right-2 bottom-2 p-1.5 rounded-full min-w-[40px] min-h-[40px] flex items-center justify-center text-slate-500 dark:text-slate-400 hover:bg-slate-500/10 transition outline-none focus-visible:ring-2 focus-visible:ring-sky-400/60"
+                    className="absolute right-2 bottom-2 p-1.5 rounded-full pointer-coarse:min-w-[44px] pointer-coarse:min-h-[44px] flex items-center justify-center text-slate-500 dark:text-slate-400 hover:bg-slate-500/10 transition outline-none focus-visible:ring-2 focus-visible:ring-sky-400/60"
                   >
                     {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
