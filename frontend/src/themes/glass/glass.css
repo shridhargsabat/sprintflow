@@ -652,10 +652,22 @@
 
   .astryx-text-input[data-size="md"] {
     border-radius: 16px;
+    background-color: light-dark(rgba(15,23,42,0.05), rgba(0,0,0,0.25));
+    backdrop-filter: blur(24px);
+    border: 1px solid light-dark(rgba(255,255,255,0.60), rgba(255,255,255,0.14));
+    box-shadow: light-dark(inset 0 2px 8px rgba(15,23,42,0.10), inset 0 2px 8px rgba(0,0,0,0.4)), light-dark(inset 0 -1px 0 rgba(255,255,255,0.55), transparent);
   }
 
   .astryx-text-input[data-size="lg"] {
     border-radius: 16px;
+  }
+
+  .astryx-text-area {
+    background-color: light-dark(rgba(15,23,42,0.05), rgba(0,0,0,0.25));
+    backdrop-filter: blur(24px);
+    border: 1px solid light-dark(rgba(255,255,255,0.60), rgba(255,255,255,0.14));
+    border-radius: 16px;
+    box-shadow: light-dark(inset 0 2px 8px rgba(15,23,42,0.10), inset 0 2px 8px rgba(0,0,0,0.4)), light-dark(inset 0 -1px 0 rgba(255,255,255,0.55), transparent);
   }
 
   .astryx-selector[data-variant="secondary"] {
@@ -667,6 +679,14 @@
     box-shadow: light-dark(inset 0 1px 0 rgba(255,255,255,0.95), inset 0 1px 0 rgba(255,255,255,0.30)), light-dark(0 6px 20px rgba(15,23,42,0.06), transparent);
   }
 
+  .astryx-selector[data-variant="input"] {
+    background-color: light-dark(rgba(15,23,42,0.05), rgba(0,0,0,0.25));
+    backdrop-filter: blur(24px);
+    border: 1px solid light-dark(rgba(255,255,255,0.60), rgba(255,255,255,0.14));
+    border-radius: 16px;
+    box-shadow: light-dark(inset 0 2px 8px rgba(15,23,42,0.10), inset 0 2px 8px rgba(0,0,0,0.4)), light-dark(inset 0 -1px 0 rgba(255,255,255,0.55), transparent);
+  }
+
   .astryx-multi-selector[data-variant="secondary"] {
     background-color: light-dark(rgba(255,255,255,0.62), rgba(255,255,255,0.10));
     backdrop-filter: blur(24px) saturate(1.5);
@@ -674,6 +694,14 @@
     border-radius: 9999px;
     color: light-dark(#334155, #e2e8f0);
     box-shadow: light-dark(inset 0 1px 0 rgba(255,255,255,0.95), inset 0 1px 0 rgba(255,255,255,0.30)), light-dark(0 6px 20px rgba(15,23,42,0.06), transparent);
+  }
+
+  .astryx-multi-selector[data-variant="input"] {
+    background-color: light-dark(rgba(15,23,42,0.05), rgba(0,0,0,0.25));
+    backdrop-filter: blur(24px);
+    border: 1px solid light-dark(rgba(255,255,255,0.60), rgba(255,255,255,0.14));
+    border-radius: 16px;
+    box-shadow: light-dark(inset 0 2px 8px rgba(15,23,42,0.10), inset 0 2px 8px rgba(0,0,0,0.4)), light-dark(inset 0 -1px 0 rgba(255,255,255,0.55), transparent);
   }
 
   .astryx-selector-popup {
