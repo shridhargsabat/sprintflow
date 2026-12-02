@@ -16,6 +16,9 @@
  * These icons are bundled with the theme, not with @astryxdesign/core.
  */
 
+// React is read by the classic JSX transform when `theme build` loads this
+// file; iconProps below references it so `tsc --noEmit` (automatic
+// runtime) does not flag it unused.
 import React from 'react';
 import { X, ChevronDown, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Check, CheckCircle, XCircle, AlertTriangle, Info, Calendar, Clock, ExternalLink, Menu, MoreHorizontal, Search, Upload, ArrowUp, ArrowDown, ArrowUpDown, Filter, EyeOff, Columns, Copy, CheckCheck, Wrench, Square, Mic } from 'lucide-react';
 import { jsx as _jsx } from "react/jsx-runtime";

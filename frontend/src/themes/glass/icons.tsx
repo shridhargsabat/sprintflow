@@ -8,6 +8,10 @@
  * These icons are bundled with the theme, not with @astryxdesign/core.
  */
 
+// React is read by the classic JSX transform when `theme build` loads this
+// file; iconProps below references it so `tsc --noEmit` (automatic
+// runtime) does not flag it unused.
+import React from 'react';
 import type {IconRegistry} from '@astryxdesign/core/Icon';
 
 import {
@@ -42,7 +46,7 @@ import {
   Mic,
 } from 'lucide-react';
 
-const iconProps = {
+const iconProps: React.ComponentProps<typeof X> = {
   size: '1em',
   'aria-hidden': true as const,
 };

@@ -1,5 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import Dropdown, { type DropdownOption } from './Dropdown';
+import { Selector } from '@astryxdesign/core/Selector';
+import { MultiSelector } from '@astryxdesign/core/MultiSelector';
+import { TextInput } from '@astryxdesign/core/TextInput';
+import { TextArea } from '@astryxdesign/core/TextArea';
+import { Button } from '@astryxdesign/core/Button';
 import Calendar from './Calendar';
 import { Modal } from './Modal';
 import { EyebrowBadge } from './EyebrowBadge';
@@ -7,7 +11,7 @@ import { ErrorBanner } from './ErrorBanner';
 import { api, type Tag, type TaskTemplate, type UserDirectoryEntry } from '../api';
 import { usePermissions } from '../auth/usePermissions';
 import { TemplatesModal } from './TemplatesModal';
-import { GLASS_PILL, DEFAULT_POINTS_SCALE, STATUS_COLUMNS } from '../constants';
+import { DEFAULT_POINTS_SCALE, STATUS_COLUMNS } from '../constants';
 import { resolveSprintName } from '../utils/sprint';
 import type { AssigneeRef, AssigneeType, SprintConfig, Task, TaskFormValues, TaskPriority, TaskStatus, TeamMember } from '../types';
 
@@ -92,6 +96,27 @@ function toSprintOptionValue(sprints: SprintConfig[], ref: string): string {
   return ref;
 }
 
+// Selector only emits null with hasClear (unused here), so null is dropped
+// to satisfy the string-only form setters.
+function onString(fn: (value: string) => void): (value: string | null) => void {
+  return (value: string | null): void => {
+    if (value !== null) fn(value);
+  };
+}
+
+// Structural subset of the MultiSelector create descriptor ({type:'create',
+// query}) — enough to route create-new without importing internal types.
+interface CreateChange {
+  type: string;
+  query?: string;
+}
+
+// Astryx screen #4: form fields migrated to Selector/MultiSelector/
+// TextInput/TextArea/Button with visible built-in labels. State, effects,
+// option-building, fail-soft fetching, epic wiring, and submit logic are
+// unchanged; only the rendered primitives changed. Kept native: the due-date
+// Calendar (custom component), the rose Delete Task text button, and the
+// Manage link (no Astryx text-link equivalent).
 export function TaskModal({ task, defaultStatus, defaultSprint, sprints, team, pointsScale, onClose, onSave, onDelete }: TaskModalProps) {
   const { can } = usePermissions();
   const canManage = can('team.manage');
@@ -196,45 +221,61 @@ export function TaskModal({ task, defaultStatus, defaultSprint, sprints, team, p
     setTags([...tpl.tags]);
   };
 
-  const handleCreateMember = async (name: string): Promise<DropdownOption | null> => {
+  const createMemberFromQuery = async (name: string): Promise<void> => {
     setPickerError(null);
     try {
       const created = await api.addMember({ name, role: 'Engineer' });
       setExtraMembers(prev => [...prev, created]);
-      return {
-        value: `member:${created.id}`,
-        label: `${created.name} (${created.role || 'Team'})`,
-        group: 'Team members'
-      };
+      setAssigneeKeys(prev => [...prev, `member:${created.id}`]);
     } catch (e) {
       setPickerError(e instanceof Error ? `Couldn't add member: ${e.message}` : `Couldn't add member`);
-      return null;
     }
   };
 
-  const handleCreateTag = async (name: string): Promise<DropdownOption | null> => {
+  const createTagFromQuery = async (name: string): Promise<void> => {
     setPickerError(null);
     try {
       const created = await api.createTag({ name });
       setMasterTags(prev => (prev === null ? [created] : [...prev, created]));
-      return { value: created.name, label: created.name };
+      setTags(prev => [...prev, created.name]);
     } catch (e) {
       setPickerError(e instanceof Error ? `Couldn't add tag: ${e.message}` : `Couldn't add tag`);
-      return null;
     }
   };
 
-  const assigneeOptions: DropdownOption[] = [
-    ...[...team, ...extraMembers].map(m => ({
-      value: `member:${m.id}`,
-      label: `${m.name} (${m.role || 'Team'})${m.linkedUser ? ` · ${m.linkedUser.email}` : ''}`,
-      group: 'Team members'
-    })),
-    ...(dirFailed ? [] : directory.map(u => ({
-      value: `user:${u.id}`,
-      label: `${u.name} (${u.email})`,
-      group: 'Login users'
-    })))
+  const handleAssigneeChange = (value: string[], change?: CreateChange): void => {
+    if (change !== undefined && change.type === 'create') {
+      void createMemberFromQuery(change.query ?? '');
+      return;
+    }
+    setAssigneeKeys(value);
+  };
+
+  const handleTagsChange = (value: string[], change?: CreateChange): void => {
+    if (change !== undefined && change.type === 'create') {
+      void createTagFromQuery(change.query ?? '');
+      return;
+    }
+    setTags(value);
+  };
+
+  const assigneeOptions = [
+    {
+      type: 'section' as const,
+      title: 'Team members',
+      options: [...team, ...extraMembers].map(m => ({
+        value: `member:${m.id}`,
+        label: `${m.name} (${m.role || 'Team'})${m.linkedUser ? ` · ${m.linkedUser.email}` : ''}`
+      }))
+    },
+    ...(dirFailed ? [] : [{
+      type: 'section' as const,
+      title: 'Login users',
+      options: directory.map(u => ({
+        value: `user:${u.id}`,
+        label: `${u.name} (${u.email})`
+      }))
+    }])
   ];
 
   const handleSubmit = (e: React.FormEvent): void => {
@@ -290,46 +331,47 @@ export function TaskModal({ task, defaultStatus, defaultSprint, sprints, team, p
       <form onSubmit={handleSubmit} className="space-y-4">
           {!task && !templatesFailed && templates.length > 0 && (
             <div>
-              <div className="flex items-center justify-between mb-1">
-                <label id="task-template-label" htmlFor="task-template" className="block text-xs font-semibold">Start from template</label>
-                {canManageTemplates && (
+              {canManageTemplates && (
+                <div className="flex items-center justify-end mb-1">
                   <button type="button" onClick={() => setShowTemplates(true)} className="text-[11px] font-semibold text-blue-600 dark:text-blue-400 hover:underline">Manage</button>
-                )}
-              </div>
-              <Dropdown
-                id="task-template"
-                labelledBy="task-template-label"
+                </div>
+              )}
+              <Selector
+                label="Start from template"
                 value=""
-                onChange={handleSelectTemplate}
+                onChange={onString(handleSelectTemplate)}
                 options={templates.map(t => ({ value: String(t.id), label: t.name }))}
                 placeholder="No template — blank task"
-                className="inline-flex w-full items-center justify-between gap-2 rounded-2xl px-3 py-2 text-base md:text-xs pointer-coarse:min-h-[44px] bg-slate-900/[0.05] dark:bg-black/25 backdrop-blur-xl border border-white/60 dark:border-white/[0.14] shadow-[inset_0_2px_8px_rgba(15,23,42,0.10),inset_0_-1px_0_rgba(255,255,255,0.55)] dark:shadow-[inset_0_2px_8px_rgba(0,0,0,0.4)] outline-none transition focus:border-blue-400/60 focus-visible:ring-2 focus-visible:ring-blue-500/50 field-text"
               />
             </div>
           )}
           <div>
-            <label htmlFor="task-title" className="block text-xs font-semibold mb-1">Task Title (What) *</label>
-            <input id="task-title" type="text" required value={title} onChange={e => setTitle(e.target.value)} className="w-full px-3.5 py-2.5 rounded-2xl text-base md:text-sm bg-slate-900/[0.05] dark:bg-black/25 backdrop-blur-xl border border-white/60 dark:border-white/[0.14] shadow-[inset_0_2px_8px_rgba(15,23,42,0.10),inset_0_-1px_0_rgba(255,255,255,0.55)] dark:shadow-[inset_0_2px_8px_rgba(0,0,0,0.4)] outline-none transition focus:border-blue-400/60 focus-visible:ring-2 focus-visible:ring-blue-500/50 field-text" />
+            <TextInput
+              label="Task Title (What)"
+              isRequired
+              value={title}
+              onChange={setTitle}
+            />
           </div>
           <div>
-            <label htmlFor="task-desc" className="block text-xs font-semibold mb-1">Description</label>
-            <textarea id="task-desc" rows={2} value={description} onChange={e => setDescription(e.target.value)} className="w-full px-3.5 py-2.5 rounded-2xl text-base md:text-xs bg-slate-900/[0.05] dark:bg-black/25 backdrop-blur-xl border border-white/60 dark:border-white/[0.14] shadow-[inset_0_2px_8px_rgba(15,23,42,0.10),inset_0_-1px_0_rgba(255,255,255,0.55)] dark:shadow-[inset_0_2px_8px_rgba(0,0,0,0.4)] outline-none transition focus:border-blue-400/60 focus-visible:ring-2 focus-visible:ring-blue-500/50 field-text" />
+            <TextArea
+              label="Description"
+              rows={2}
+              value={description}
+              onChange={setDescription}
+            />
           </div>
           <div>
-            <label id="task-assignee-label" htmlFor="task-assignee" className="block text-xs font-semibold mb-1">Assignee (Who)</label>
-            <Dropdown
-              multi
-              searchable
-              id="task-assignee"
-              labelledBy="task-assignee-label"
+            <MultiSelector
+              label="Assignee (Who)"
               value={assigneeKeys}
-              onChange={setAssigneeKeys}
+              onChange={handleAssigneeChange}
               options={assigneeOptions}
               placeholder="Select assignees…"
+              hasSearch
               searchPlaceholder="Search people…"
-              onCreateNew={canManage ? handleCreateMember : undefined}
-              createLabel={(q) => `Add team member "${q}"`}
-              className="inline-flex w-full items-center justify-between gap-2 rounded-2xl px-3 py-2 text-base md:text-xs pointer-coarse:min-h-[44px] bg-slate-900/[0.05] dark:bg-black/25 backdrop-blur-xl border border-white/60 dark:border-white/[0.14] shadow-[inset_0_2px_8px_rgba(15,23,42,0.10),inset_0_-1px_0_rgba(255,255,255,0.55)] dark:shadow-[inset_0_2px_8px_rgba(0,0,0,0.4)] outline-none transition focus:border-blue-400/60 focus-visible:ring-2 focus-visible:ring-blue-500/50 field-text"
+              hasCreate={canManage}
+              triggerDisplay="labels"
             />
           </div>
           <div>
@@ -344,39 +386,31 @@ export function TaskModal({ task, defaultStatus, defaultSprint, sprints, team, p
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <div>
-              <label id="task-status-label" htmlFor="task-status" className="block text-xs font-semibold mb-1">Status</label>
-              <Dropdown
-                id="task-status"
-                labelledBy="task-status-label"
+              <Selector
+                label="Status"
                 value={status}
-                onChange={(v) => setStatus(v as TaskStatus)}
+                onChange={(v: string | null) => { if (v !== null) setStatus(v as TaskStatus); }}
                 options={STATUS_COLUMNS.map(s => ({ value: s.id, label: s.label }))}
-                className="inline-flex w-full items-center justify-between gap-2 rounded-2xl px-2.5 py-2 text-base md:text-xs pointer-coarse:min-h-[44px] bg-slate-900/[0.05] dark:bg-black/25 backdrop-blur-xl border border-white/60 dark:border-white/[0.14] shadow-[inset_0_2px_8px_rgba(15,23,42,0.10),inset_0_-1px_0_rgba(255,255,255,0.55)] dark:shadow-[inset_0_2px_8px_rgba(0,0,0,0.4)] outline-none transition focus:border-blue-400/60 focus-visible:ring-2 focus-visible:ring-blue-500/50 field-text"
               />
             </div>
             <div>
-              <label id="task-priority-label" htmlFor="task-priority" className="block text-xs font-semibold mb-1">Priority</label>
-              <Dropdown
-                id="task-priority"
-                labelledBy="task-priority-label"
+              <Selector
+                label="Priority"
                 value={priority}
-                onChange={(v) => setPriority(v as TaskPriority)}
+                onChange={(v: string | null) => { if (v !== null) setPriority(v as TaskPriority); }}
                 options={[
                   { value: 'critical', label: 'Critical' },
                   { value: 'high', label: 'High' },
                   { value: 'medium', label: 'Medium' },
                   { value: 'low', label: 'Low' }
                 ]}
-                className="inline-flex w-full items-center justify-between gap-2 rounded-2xl px-2.5 py-2 text-base md:text-xs pointer-coarse:min-h-[44px] bg-slate-900/[0.05] dark:bg-black/25 backdrop-blur-xl border border-white/60 dark:border-white/[0.14] shadow-[inset_0_2px_8px_rgba(15,23,42,0.10),inset_0_-1px_0_rgba(255,255,255,0.55)] dark:shadow-[inset_0_2px_8px_rgba(0,0,0,0.4)] outline-none transition focus:border-blue-400/60 focus-visible:ring-2 focus-visible:ring-blue-500/50 field-text"
               />
             </div>
             <div>
-              <label id="task-sprint-label" htmlFor="task-sprint" className="block text-xs font-semibold mb-1">Sprint</label>
-              <Dropdown
-                id="task-sprint"
-                labelledBy="task-sprint-label"
+              <Selector
+                label="Sprint"
                 value={sprint}
-                onChange={setSprint}
+                onChange={onString(setSprint)}
                 options={(() => {
                   const open = sprints.filter(s => s.status !== 'closed');
                   const opts = open.map(s => ({ value: s.id, label: `${s.name}${s.status === 'active' ? ' • Active' : ''}` }));
@@ -386,7 +420,6 @@ export function TaskModal({ task, defaultStatus, defaultSprint, sprints, team, p
                   opts.push({ value: 'Backlog', label: 'Backlog' });
                   return opts;
                 })()}
-                className="inline-flex w-full items-center justify-between gap-2 rounded-2xl px-2.5 py-2 text-base md:text-xs pointer-coarse:min-h-[44px] bg-slate-900/[0.05] dark:bg-black/25 backdrop-blur-xl border border-white/60 dark:border-white/[0.14] shadow-[inset_0_2px_8px_rgba(15,23,42,0.10),inset_0_-1px_0_rgba(255,255,255,0.55)] dark:shadow-[inset_0_2px_8px_rgba(0,0,0,0.4)] outline-none transition focus:border-blue-400/60 focus-visible:ring-2 focus-visible:ring-blue-500/50 field-text"
               />
             </div>
             {!epicsFailed && epics !== null && (
@@ -400,26 +433,23 @@ export function TaskModal({ task, defaultStatus, defaultSprint, sprints, team, p
                     style={selectedEpicColor && !selectedEpicColor.startsWith('bg-') ? { backgroundColor: selectedEpicColor } : undefined}
                   />
                 </label>
-                <Dropdown
-                  id="task-epic"
-                  labelledBy="task-epic-label"
+                <Selector
+                  label="Epic"
+                  isLabelHidden
                   value={epicId}
-                  onChange={setEpicId}
+                  onChange={onString(setEpicId)}
                   options={[
                     { value: '', label: 'None' },
                     ...epics.map(e => ({ value: e.id, label: `${e.id} · ${e.name}` }))
                   ]}
-                  className="inline-flex w-full items-center justify-between gap-2 rounded-2xl px-2.5 py-2 text-base md:text-xs pointer-coarse:min-h-[44px] bg-slate-900/[0.05] dark:bg-black/25 backdrop-blur-xl border border-white/60 dark:border-white/[0.14] shadow-[inset_0_2px_8px_rgba(15,23,42,0.10),inset_0_-1px_0_rgba(255,255,255,0.55)] dark:shadow-[inset_0_2px_8px_rgba(0,0,0,0.4)] outline-none transition focus:border-blue-400/60 focus-visible:ring-2 focus-visible:ring-blue-500/50 field-text"
                 />
               </div>
             )}
             <div>
-              <label id="task-points-label" htmlFor="task-points" className="block text-xs font-semibold mb-1">Story Pts</label>
-              <Dropdown
-                id="task-points"
-                labelledBy="task-points-label"
+              <Selector
+                label="Story Pts"
                 value={String(points)}
-                onChange={(v) => setPoints(Number(v))}
+                onChange={onString((v) => setPoints(Number(v)))}
                 options={(() => {
                   const opts = scale.map(pt => ({ value: String(pt), label: `${pt} ${pt === 1 ? 'pt' : 'pts'}` }));
                   // A task saved under an older scale keeps its value: keep it
@@ -429,32 +459,26 @@ export function TaskModal({ task, defaultStatus, defaultSprint, sprints, team, p
                   }
                   return opts;
                 })()}
-                className="inline-flex w-full items-center justify-between gap-2 rounded-2xl px-2.5 py-2 text-base md:text-xs pointer-coarse:min-h-[44px] bg-slate-900/[0.05] dark:bg-black/25 backdrop-blur-xl border border-white/60 dark:border-white/[0.14] shadow-[inset_0_2px_8px_rgba(15,23,42,0.10),inset_0_-1px_0_rgba(255,255,255,0.55)] dark:shadow-[inset_0_2px_8px_rgba(0,0,0,0.4)] outline-none transition focus:border-blue-400/60 focus-visible:ring-2 focus-visible:ring-blue-500/50 field-text"
               />
             </div>
           </div>
           <div>
-            <label id="task-tags-label" htmlFor="task-tags" className="block text-xs font-semibold mb-1">Workstream / Tags</label>
             {tagsFailed || (masterTags !== null && masterTags.length === 0) ? (
-              <input
-                id="task-tags"
-                type="text"
+              <TextInput
+                label="Workstream / Tags"
                 value={tags.join(', ')}
-                onChange={e => setTags(e.target.value.split(',').map(s => s.trim()).filter(s => s !== ''))}
+                onChange={v => setTags(v.split(',').map(s => s.trim()).filter(s => s !== ''))}
                 placeholder="Comma-separated tags (must match master list)"
-                className="w-full px-3.5 py-2 rounded-2xl text-base md:text-xs pointer-coarse:min-h-[44px] bg-slate-900/[0.05] dark:bg-black/25 backdrop-blur-xl border border-white/60 dark:border-white/[0.14] shadow-[inset_0_2px_8px_rgba(15,23,42,0.10),inset_0_-1px_0_rgba(255,255,255,0.55)] dark:shadow-[inset_0_2px_8px_rgba(0,0,0,0.4)] outline-none transition focus:border-blue-400/60 focus-visible:ring-2 focus-visible:ring-blue-500/50 field-text"
               />
             ) : (
-              <Dropdown
-                multi
-                id="task-tags"
-                labelledBy="task-tags-label"
+              <MultiSelector
+                label="Workstream / Tags"
                 value={tags}
-                onChange={setTags}
-                searchable
+                onChange={handleTagsChange}
+                hasSearch
                 searchPlaceholder="Search tags…"
-                onCreateNew={canManage ? handleCreateTag : undefined}
-                createLabel={(q) => `Add tag "${q}"`}
+                hasCreate={canManage}
+                triggerDisplay="labels"
                 options={(() => {
                   const opts = (masterTags ?? []).map(t => ({ value: t.name, label: t.name }));
                   // While loading, or when the task holds legacy tags, keep the
@@ -466,7 +490,6 @@ export function TaskModal({ task, defaultStatus, defaultSprint, sprints, team, p
                   }
                   return opts;
                 })()}
-                className="inline-flex w-full items-center justify-between gap-2 rounded-2xl px-3 py-2 text-base md:text-xs pointer-coarse:min-h-[44px] bg-slate-900/[0.05] dark:bg-black/25 backdrop-blur-xl border border-white/60 dark:border-white/[0.14] shadow-[inset_0_2px_8px_rgba(15,23,42,0.10),inset_0_-1px_0_rgba(255,255,255,0.55)] dark:shadow-[inset_0_2px_8px_rgba(0,0,0,0.4)] outline-none transition focus:border-blue-400/60 focus-visible:ring-2 focus-visible:ring-blue-500/50 field-text"
               />
             )}
           </div>
@@ -478,8 +501,8 @@ export function TaskModal({ task, defaultStatus, defaultSprint, sprints, team, p
               <button type="button" onClick={() => onDelete(task.id)} className="px-4 py-2 rounded-full text-xs font-semibold pointer-coarse:min-h-[44px] text-rose-600 hover:bg-rose-500/10">Delete Task</button>
             ) : <div />}
             <div className="flex items-center gap-2">
-              <button type="button" onClick={onClose} className={`px-4 py-2 rounded-full text-xs font-semibold pointer-coarse:min-h-[44px] ${GLASS_PILL}`}>Cancel</button>
-              <button type="submit" className="px-5 py-2 rounded-full text-xs font-semibold pointer-coarse:min-h-[44px] bg-gradient-to-b from-[#0a84ff] to-[#0066dc] text-white">Save Task</button>
+              <Button label="Cancel" variant="secondary" size="sm" onClick={onClose} />
+              <Button label="Save Task" variant="primary" size="sm" type="submit" />
             </div>
           </div>
         </form>

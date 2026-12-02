@@ -515,10 +515,30 @@ export const glassTheme = defineTheme({
         backdropFilter: 'blur(24px) saturate(1.5)',
       },
       'size:md': {
+        // GLASS modal fields: inset glass (TaskModal title/tags inputs).
         borderRadius: '16px',
+        backgroundColor: 'light-dark(rgba(15,23,42,0.05), rgba(0,0,0,0.25))',
+        backdropFilter: 'blur(24px)',
+        border:
+          '1px solid light-dark(rgba(255,255,255,0.60), rgba(255,255,255,0.14))',
+        boxShadow:
+          'light-dark(inset 0 2px 8px rgba(15,23,42,0.10), inset 0 2px 8px rgba(0,0,0,0.4)), light-dark(inset 0 -1px 0 rgba(255,255,255,0.55), transparent)',
       },
       'size:lg': {
         borderRadius: '16px',
+      },
+    },
+
+    // GLASS textarea: inset glass (TaskModal description).
+    'text-area': {
+      base: {
+        backgroundColor: 'light-dark(rgba(15,23,42,0.05), rgba(0,0,0,0.25))',
+        backdropFilter: 'blur(24px)',
+        border:
+          '1px solid light-dark(rgba(255,255,255,0.60), rgba(255,255,255,0.14))',
+        borderRadius: '16px',
+        boxShadow:
+          'light-dark(inset 0 2px 8px rgba(15,23,42,0.10), inset 0 2px 8px rgba(0,0,0,0.4)), light-dark(inset 0 -1px 0 rgba(255,255,255,0.55), transparent)',
       },
     },
 
@@ -535,6 +555,16 @@ export const glassTheme = defineTheme({
         boxShadow:
           'light-dark(inset 0 1px 0 rgba(255,255,255,0.95), inset 0 1px 0 rgba(255,255,255,0.30)), light-dark(0 6px 20px rgba(15,23,42,0.06), transparent)',
       },
+      // GLASS modal fields: inset glass (TaskModal pickers).
+      'variant:input': {
+        backgroundColor: 'light-dark(rgba(15,23,42,0.05), rgba(0,0,0,0.25))',
+        backdropFilter: 'blur(24px)',
+        border:
+          '1px solid light-dark(rgba(255,255,255,0.60), rgba(255,255,255,0.14))',
+        borderRadius: '16px',
+        boxShadow:
+          'light-dark(inset 0 2px 8px rgba(15,23,42,0.10), inset 0 2px 8px rgba(0,0,0,0.4)), light-dark(inset 0 -1px 0 rgba(255,255,255,0.55), transparent)',
+      },
     },
     'multi-selector': {
       'variant:secondary': {
@@ -547,6 +577,16 @@ export const glassTheme = defineTheme({
         color: 'light-dark(#334155, #e2e8f0)',
         boxShadow:
           'light-dark(inset 0 1px 0 rgba(255,255,255,0.95), inset 0 1px 0 rgba(255,255,255,0.30)), light-dark(0 6px 20px rgba(15,23,42,0.06), transparent)',
+      },
+      // GLASS modal fields: inset glass (TaskModal multi pickers).
+      'variant:input': {
+        backgroundColor: 'light-dark(rgba(15,23,42,0.05), rgba(0,0,0,0.25))',
+        backdropFilter: 'blur(24px)',
+        border:
+          '1px solid light-dark(rgba(255,255,255,0.60), rgba(255,255,255,0.14))',
+        borderRadius: '16px',
+        boxShadow:
+          'light-dark(inset 0 2px 8px rgba(15,23,42,0.10), inset 0 2px 8px rgba(0,0,0,0.4)), light-dark(inset 0 -1px 0 rgba(255,255,255,0.55), transparent)',
       },
     },
 
