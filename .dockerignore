@@ -1,0 +1,5 @@
+# Root-context builds (backend/Dockerfile). Same rule as frontend/.dockerignore:
+**/node_modules
+**/dist
+**/__pycache__
+.hermes

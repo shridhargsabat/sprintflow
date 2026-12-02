@@ -1,0 +1,5 @@
+# Never let the Docker build context shadow the fresh `npm ci` layer: without
+# this file, a stale checkout-local tree gets COPY'd over the clean install
+# (bit 2026-12-02 as a React-18 + Astryx hybrid that white-screened prod).
+node_modules
+dist

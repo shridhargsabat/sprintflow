@@ -117,8 +117,8 @@ export default function LoginView(): ReactElement {
               </Text>
             </VStack>
 
-            {reason && <Banner status="warning" title={reason} />}
-            {error && <Banner status="error" title={error} />}
+            {reason && <Banner status="warning" title={reason} role="status" />}
+            {error && <Banner status="error" title={error} role="alert" />}
 
             <form onSubmit={onSubmit}>
               <VStack gap={4} hAlign="stretch">
@@ -175,6 +175,7 @@ export default function LoginView(): ReactElement {
                   label={demoBusy ? 'Preparing demo…' : 'Try the demo'}
                   variant="secondary"
                   size="lg"
+                  width="100%"
                   isLoading={demoBusy}
                   isDisabled={busy}
                   onClick={() => void onTryDemo()}
