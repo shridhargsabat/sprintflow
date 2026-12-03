@@ -53,3 +53,31 @@ def test_proofread_requires_auth():
     with TestClient(app) as c:
         r = c.post("/api/assist/proofread", json={"text": "hello"})
     assert r.status_code in (401, 403)
+
+
+def test_proofread_improve_mode_uses_coach_prompt(client, monkeypatch):
+    monkeypatch.setenv("SPRINTFLOW_LLM_API_KEY", "test-key")
+    seen: dict = {}
+
+    class Resp:
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def read(self):
+            return json.dumps({"choices": [{"message": {"content": "Improved."}}]}).encode()
+        @property
+        def status(self): return 200
+
+    def fake(req, **k):
+        seen["body"] = json.loads(req.data.decode())
+        return Resp()
+
+    monkeypatch.setattr("urllib.request.urlopen", fake)
+    r = client.post("/api/assist/proofread", json={"text": "make this better", "mode": "improve"})
+    assert r.status_code == 200, r.text
+    assert r.json() == {"corrected": "Improved."}
+    assert "writing coach" in seen["body"]["messages"][0]["content"]
+
+
+def test_proofread_bad_mode_422(client):
+    r = client.post("/api/assist/proofread", json={"text": "hello", "mode": "rewrite"})
+    assert r.status_code == 422

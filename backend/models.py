@@ -254,6 +254,7 @@ class PointsScalePayload(BaseModel):
 
 class ProofreadPayload(BaseModel):
     text: str = Field(min_length=1, max_length=2000)
+    mode: Literal["fix", "improve"] = "fix"
 
 
 class ProofreadResponse(BaseModel):

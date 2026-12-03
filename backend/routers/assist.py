@@ -20,10 +20,18 @@ SYSTEM_PROMPT = (
     "@mentions, URLs, or code. Return ONLY the corrected text, no "
     "explanations, no quotes."
 )
+IMPROVE_PROMPT = (
+    "You are a writing coach. Rewrite the user's text for clarity, flow, "
+    "and a professional tone. Fix spelling and grammar too. Preserve the "
+    "meaning, key facts, names, @mentions, URLs, code, formatting, and "
+    "line breaks. Do not add new information, do not omit details, do not "
+    "change what the text is asking or stating. Return ONLY the rewritten "
+    "text, no explanations, no quotes."
+)
 LLM_TIMEOUT_S = 20
 
 
-def _proofread_via_llm(text: str) -> str:
+def _proofread_via_llm(text: str, mode: str = "fix") -> str:
     api_key = os.environ.get("SPRINTFLOW_LLM_API_KEY", "")
     if not api_key:
         raise HTTPException(status_code=503, detail="Proofreading is not configured")
@@ -33,7 +41,7 @@ def _proofread_via_llm(text: str) -> str:
         "model": model,
         "temperature": 0,
         "messages": [
-            {"role": "system", "content": SYSTEM_PROMPT},
+            {"role": "system", "content": IMPROVE_PROMPT if mode == "improve" else SYSTEM_PROMPT},
             {"role": "user", "content": text},
         ],
     }).encode()
@@ -70,4 +78,4 @@ def proofread(
     payload: ProofreadPayload,
     _user: Dict[str, Any] = Depends(auth.get_current_user),
 ) -> ProofreadResponse:
-    return ProofreadResponse(corrected=_proofread_via_llm(payload.text))
+    return ProofreadResponse(corrected=_proofread_via_llm(payload.text, payload.mode))

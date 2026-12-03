@@ -67,18 +67,18 @@ export function TaskComments({ taskId, canPost }: TaskCommentsProps) {
     }
   };
 
-  const handleFix = async (): Promise<void> => {
+  const handleFix = async (mode: 'fix' | 'improve'): Promise<void> => {
     if (draft.trim().length < 3 || fixing) return;
     setFixing(true);
     setFixError(null);
     try {
-      const { corrected } = await api.proofreadText(draft);
+      const { corrected } = await api.proofreadText(draft, mode);
       if (corrected !== draft) {
         setPreFix(draft);
         setDraft(corrected);
       }
     } catch {
-      setFixError("Couldn't check spelling — try again.");
+      setFixError(mode === 'fix' ? "Couldn't check spelling — try again." : "Couldn't improve the text — try again.");
     } finally {
       setFixing(false);
     }
@@ -148,7 +148,8 @@ export function TaskComments({ taskId, canPost }: TaskCommentsProps) {
             >
               {posting ? 'Posting…' : 'Post'}
             </button>
-            <ProofreadButton disabled={draft.trim().length < 3 || draft.length > 2000} loading={fixing} onFix={() => { void handleFix(); }} />
+            <ProofreadButton mode="fix" disabled={draft.trim().length < 3 || draft.length > 2000} loading={fixing} onFix={() => { void handleFix('fix'); }} />
+            <ProofreadButton mode="improve" disabled={draft.trim().length < 3 || draft.length > 2000} loading={fixing} onFix={() => { void handleFix('improve'); }} />
             {preFix !== null && (
               <button
                 type="button"
