@@ -1,27 +1,27 @@
 import { useEffect, useState } from 'react';
 import type React from 'react';
 import { Pencil, ShieldCheck, Trash2, Unlink } from 'lucide-react';
-import { GLASS_PILL, GLASS_SUBCARD } from '../constants';
+import { Badge } from '@astryxdesign/core/Badge';
+import { Button } from '@astryxdesign/core/Button';
+import { Selector } from '@astryxdesign/core/Selector';
+import { TextInput } from '@astryxdesign/core/TextInput';
+import { GLASS_SUBCARD } from '../constants';
 import { getInitials } from '../utils/format';
 import { api } from '../api';
 import type { ManagedUser, Role, UpdateUserPayload } from '../api';
 import type { TeamMember } from '../types';
-import Dropdown from './Dropdown';
 import ConfirmDialog from './ConfirmDialog';
 import { Modal, MODAL_HEADER_CLASS } from './Modal';
 import { ErrorBanner } from './ErrorBanner';
 import { useAuth } from '../auth/AuthContext';
 
-const FIELD =
-  'px-3 py-2 rounded-full text-base md:text-xs pointer-coarse:min-h-[44px] field-text bg-slate-900/[0.05] dark:bg-black/25 backdrop-blur-xl border border-white/60 dark:border-white/[0.14] shadow-[inset_0_2px_8px_rgba(15,23,42,0.10),inset_0_-1px_0_rgba(255,255,255,0.55)] dark:shadow-[inset_0_2px_8px_rgba(0,0,0,0.4)] outline-none transition focus:border-blue-400/60 focus-visible:ring-2 focus-visible:ring-blue-500/50';
-
 const ROLES: Role[] = ['admin', 'lead', 'member', 'viewer'];
 
-const ROLE_PILL: Record<Role, string> = {
-  admin: 'bg-rose-500/15 text-rose-700 dark:text-rose-200 border-rose-400/30',
-  lead: 'bg-blue-500/15 text-blue-700 dark:text-blue-200 border-blue-400/30',
-  member: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-200 border-emerald-400/30',
-  viewer: 'bg-slate-500/15 text-slate-600 dark:text-slate-300 border-slate-400/25'
+const ROLE_BADGE_VARIANT: Record<Role, 'error' | 'info' | 'success' | 'neutral'> = {
+  admin: 'error',
+  lead: 'info',
+  member: 'success',
+  viewer: 'neutral'
 };
 
 /** Admin-only login-user management. Self-contained: fetches + mutates via api. */
@@ -67,6 +67,16 @@ export function UsersModal({ onClose }: { onClose: () => void }): React.JSX.Elem
 
   const handleCreate = (e: React.FormEvent): void => {
     e.preventDefault();
+    // Astryx TextInput sets aria-required only (no native validation), so the
+    // native required/minLength guards are enforced here instead.
+    if (name.trim() === '' || email.trim() === '') {
+      setError('Name and email are required');
+      return;
+    }
+    if (password.length < 8) {
+      setError('Password must be at least 8 characters');
+      return;
+    }
     setSaving(true);
     setError(null);
     api.createUser({ name: name.trim(), email: email.trim(), password, role })
@@ -156,6 +166,8 @@ export function UsersModal({ onClose }: { onClose: () => void }): React.JSX.Elem
       .finally(() => setESaving(false));
   };
 
+  const linkOptions = team.filter(t => t.userId == null).map(t => ({ value: t.id, label: `${t.name} (${t.role})` }));
+
   return (
     <Modal
       onClose={onClose}
@@ -199,14 +211,17 @@ export function UsersModal({ onClose }: { onClose: () => void }): React.JSX.Elem
         <ErrorBanner>{error}</ErrorBanner>
       )}
           <div className="flex items-center gap-2">
-            <input
-              type="text"
-              value={query}
-              onChange={e => setQuery(e.target.value)}
-              placeholder="Search name, email, or role…"
-              aria-label="Search users"
-              className={`flex-1 min-w-0 ${FIELD}`}
-            />
+            <div className="flex-1 min-w-0">
+              <TextInput
+                label="Search users"
+                isLabelHidden
+                type="search"
+                size="sm"
+                value={query}
+                onChange={setQuery}
+                placeholder="Search name, email, or role…"
+              />
+            </div>
             <span className="text-[11px] text-slate-500 shrink-0" aria-live="polite">
               {filtered.length} of {users.length}
             </span>
@@ -228,31 +243,73 @@ export function UsersModal({ onClose }: { onClose: () => void }): React.JSX.Elem
                 return (
                   <div key={u.id} className={`p-2.5 rounded-2xl space-y-2 ${GLASS_SUBCARD}`}>
                     <div className="flex gap-2">
-                      <input type="text" value={eName} onChange={e => setEName(e.target.value)} placeholder="Full name" aria-label={`Full name for ${u.email}`} className={`flex-1 min-w-0 ${FIELD}`} />
+                      <div className="flex-1 min-w-0">
+                        <TextInput
+                          label={`Full name for ${u.email}`}
+                          isLabelHidden
+                          size="sm"
+                          value={eName}
+                          onChange={setEName}
+                          placeholder="Full name"
+                        />
+                      </div>
                       {!isSelf ? (
                         <div className="w-32 md:w-28 shrink-0">
-                          <Dropdown
+                          <Selector
+                            label={`Role for ${u.email}`}
+                            isLabelHidden
+                            size="sm"
+                            options={ROLES}
                             value={eRole}
-                            onChange={(v) => setERole(v as Role)}
-                            options={ROLES.map(r => ({ value: r, label: r }))}
-                            className={`inline-flex w-full items-center justify-between gap-2 rounded-full px-3 py-2 text-base md:text-xs pointer-coarse:min-h-[44px] field-text ${GLASS_PILL}`}
+                            onChange={(v) => setERole((v ?? 'member') as Role)}
                           />
                         </div>
                       ) : (
-                        <span className={`px-2 py-2 rounded-full text-[10px] font-bold uppercase tracking-wide border self-center ${ROLE_PILL[u.role]}`}>
-                          {u.role}
-                        </span>
+                        <div className="self-center">
+                          <Badge variant={ROLE_BADGE_VARIANT[u.role]} label={u.role} />
+                        </div>
                       )}
                     </div>
                     <div className="flex gap-2">
-                      <input type="email" value={eEmail} onChange={e => setEEmail(e.target.value)} placeholder="Email" aria-label={`Email for ${u.email}`} className={`flex-1 min-w-0 ${FIELD}`} />
-                      <input type="password" value={ePassword} onChange={e => setEPassword(e.target.value)} placeholder="New pw (blank=keep)" aria-label={`New password for ${u.email} (blank keeps current)`} className={`w-36 ${FIELD}`} />
+                      <div className="flex-1 min-w-0">
+                        <TextInput
+                          label={`Email for ${u.email}`}
+                          isLabelHidden
+                          type="email"
+                          size="sm"
+                          value={eEmail}
+                          onChange={setEEmail}
+                          placeholder="Email"
+                        />
+                      </div>
+                      <div className="w-36 shrink-0">
+                        <TextInput
+                          label={`New password for ${u.email} (blank keeps current)`}
+                          isLabelHidden
+                          type="password"
+                          size="sm"
+                          value={ePassword}
+                          onChange={setEPassword}
+                          placeholder="New pw (blank=keep)"
+                        />
+                      </div>
                     </div>
                     <div className="flex gap-2 justify-end">
-                      <button type="button" onClick={() => setEditingId(null)} className="px-3.5 py-1.5 rounded-full text-xs font-medium pointer-coarse:min-h-[44px] hover:bg-white/60 dark:hover:bg-white/10 outline-none focus-visible:ring-2 focus-visible:ring-blue-500/50">Cancel</button>
-                      <button type="button" onClick={() => handleSaveEdit(u)} disabled={eSaving} className="px-4 py-1.5 rounded-full text-xs font-semibold pointer-coarse:min-h-[44px] bg-gradient-to-b from-[#0a84ff] to-[#0066dc] text-white disabled:opacity-60">
-                        {eSaving ? 'Saving…' : 'Save'}
-                      </button>
+                      <Button
+                        label="Cancel"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => setEditingId(null)}
+                        className="pointer-coarse:min-h-[44px]"
+                      />
+                      <Button
+                        label="Save"
+                        variant="primary"
+                        size="sm"
+                        onClick={() => handleSaveEdit(u)}
+                        isLoading={eSaving}
+                        className="pointer-coarse:min-h-[44px]"
+                      />
                     </div>
                   </div>
                 );
@@ -281,9 +338,7 @@ export function UsersModal({ onClose }: { onClose: () => void }): React.JSX.Elem
                     );
                   })()}
                 </span>
-                <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wide border ${ROLE_PILL[u.role]}`}>
-                  {u.role}
-                </span>
+                <Badge variant={ROLE_BADGE_VARIANT[u.role]} label={u.role} />
                 <button type="button" onClick={() => startEdit(u)} title={`Edit ${u.email}`} aria-label={`Edit ${u.email}`} className="p-1.5 rounded-full text-slate-500 hover:text-blue-600 min-w-[44px] min-h-[44px] md:min-w-0 md:min-h-0 flex items-center justify-center">
                   <Pencil className="w-3.5 h-3.5" />
                 </button>
@@ -299,29 +354,74 @@ export function UsersModal({ onClose }: { onClose: () => void }): React.JSX.Elem
           <form onSubmit={handleCreate} className="pt-3 border-t border-slate-900/10 dark:border-white/10">
             <fieldset disabled={loadFailed} className="space-y-2 min-w-0">
             <div className="flex gap-2">
-              <input type="text" required value={name} onChange={e => setName(e.target.value)} placeholder="Full name" aria-label="Full name" className={`flex-1 min-w-0 ${FIELD}`} />
+              <div className="flex-1 min-w-0">
+                <TextInput
+                  label="Full name"
+                  isLabelHidden
+                  size="sm"
+                  value={name}
+                  onChange={setName}
+                  placeholder="Full name"
+                  isRequired
+                />
+              </div>
               <div className="w-32 md:w-28 shrink-0">
-                <Dropdown
+                <Selector
+                  label="Role"
+                  isLabelHidden
+                  size="sm"
+                  options={ROLES}
                   value={role}
-                  onChange={(v) => setRole(v as Role)}
-                  options={ROLES.map(r => ({ value: r, label: r }))}
-                  className={`inline-flex w-full items-center justify-between gap-2 rounded-full px-3 py-2 text-base md:text-xs pointer-coarse:min-h-[44px] field-text ${GLASS_PILL}`}
+                  onChange={(v) => setRole((v ?? 'member') as Role)}
                 />
               </div>
             </div>
             <div className="flex gap-2">
-              <input type="email" required value={email} onChange={e => setEmail(e.target.value)} placeholder="Email" aria-label="Email" className={`flex-1 min-w-0 ${FIELD}`} />
-              <input type="password" required minLength={8} value={password} onChange={e => setPassword(e.target.value)} placeholder="Password (8+)" aria-label="Password (8+)" className={`w-32 ${FIELD}`} />
+              <div className="flex-1 min-w-0">
+                <TextInput
+                  label="Email"
+                  isLabelHidden
+                  type="email"
+                  size="sm"
+                  value={email}
+                  onChange={setEmail}
+                  placeholder="Email"
+                  isRequired
+                />
+              </div>
+              <div className="w-32 shrink-0">
+                <TextInput
+                  label="Password (8+)"
+                  isLabelHidden
+                  type="password"
+                  size="sm"
+                  value={password}
+                  onChange={setPassword}
+                  placeholder="Password (8+)"
+                  isRequired
+                />
+              </div>
             </div>
-            <Dropdown
-              value={memberId}
-              onChange={setMemberId}
-              options={[{ value: '', label: 'Link team member (optional)' }, ...team.filter(t => t.userId == null).map(t => ({ value: t.id, label: `${t.name} (${t.role})` }))]}
-              className={`inline-flex w-full items-center justify-between gap-2 rounded-full px-3 py-2 text-base md:text-xs pointer-coarse:min-h-[44px] field-text ${GLASS_PILL}`}
+            <Selector
+              label="Link team member"
+              isLabelHidden
+              size="sm"
+              options={linkOptions}
+              value={memberId === '' ? null : memberId}
+              onChange={(v) => setMemberId(v ?? '')}
+              placeholder="Link team member (optional)"
+              hasClear
             />
-            <button type="submit" disabled={saving || loadFailed} className="w-full px-4 py-2 rounded-full text-xs font-semibold pointer-coarse:min-h-[44px] bg-gradient-to-b from-[#0a84ff] to-[#0066dc] text-white disabled:opacity-60">
-              {saving ? 'Creating…' : 'Create User'}
-            </button>
+            <Button
+              label="Create User"
+              variant="primary"
+              size="sm"
+              type="submit"
+              width="100%"
+              isLoading={saving}
+              isDisabled={loadFailed}
+              className="pointer-coarse:min-h-[44px]"
+            />
             </fieldset>
           </form>
     </Modal>
