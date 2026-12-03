@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Selector } from '@astryxdesign/core/Selector';
 import { MultiSelector } from '@astryxdesign/core/MultiSelector';
 import type { MultiSelectorChange } from '@astryxdesign/core/MultiSelector';
@@ -122,9 +122,11 @@ export function TaskModal({ task, defaultStatus, defaultSprint, sprints, team, p
   const [description, setDescription] = useState<string>(task ? task.description || '' : '');
   // Proofread state (TaskComments pattern): title and description are independent.
   const [titleFixing, setTitleFixing] = useState<'fix' | 'improve' | null>(null);
+  const titleGen = useRef<number>(0);
   const [titlePreFix, setTitlePreFix] = useState<string | null>(null);
   const [titleFixError, setTitleFixError] = useState<string | null>(null);
   const [descFixing, setDescFixing] = useState<'fix' | 'improve' | null>(null);
+  const descGen = useRef<number>(0);
   const [descPreFix, setDescPreFix] = useState<string | null>(null);
   const [descFixError, setDescFixError] = useState<string | null>(null);
   const [assigneeKeys, setAssigneeKeys] = useState<string[]>(() =>
@@ -223,6 +225,8 @@ export function TaskModal({ task, defaultStatus, defaultSprint, sprints, team, p
     setTitleFixError(null);
     setDescPreFix(null);
     setDescFixError(null);
+    titleGen.current++;
+    descGen.current++;
     setTitle(tpl.title_prefix);
     setDescription(tpl.description);
     setPoints(Number(tpl.points) || defaultPointsFor(scale));
@@ -289,16 +293,18 @@ export function TaskModal({ task, defaultStatus, defaultSprint, sprints, team, p
 
   const handleFixTitle = async (mode: 'fix' | 'improve'): Promise<void> => {
     if (title.trim().length < 3 || titleFixing) return;
+    const submitGen = titleGen.current;
     setTitleFixing(mode);
     setTitleFixError(null);
     try {
       const { corrected } = await api.proofreadText(title, mode);
+      if (titleGen.current !== submitGen) return; // Field changed mid-flight — drop the stale completion.
       if (corrected !== title) {
         if (titlePreFix === null) setTitlePreFix(title);
         setTitle(corrected);
       }
     } catch {
-      setTitleFixError(mode === 'fix' ? "Couldn't check spelling — try again." : "Couldn't improve the text — try again.");
+      if (titleGen.current === submitGen) setTitleFixError(mode === 'fix' ? "Couldn't check spelling — try again." : "Couldn't improve the text — try again.");
     } finally {
       setTitleFixing(null);
     }
@@ -308,20 +314,23 @@ export function TaskModal({ task, defaultStatus, defaultSprint, sprints, team, p
     if (titlePreFix === null) return;
     setTitle(titlePreFix);
     setTitlePreFix(null);
+    titleGen.current++;
   };
 
   const handleFixDescription = async (mode: 'fix' | 'improve'): Promise<void> => {
     if (description.trim().length < 3 || descFixing) return;
+    const submitGen = descGen.current;
     setDescFixing(mode);
     setDescFixError(null);
     try {
       const { corrected } = await api.proofreadText(description, mode);
+      if (descGen.current !== submitGen) return; // Field changed mid-flight — drop the stale completion.
       if (corrected !== description) {
         if (descPreFix === null) setDescPreFix(description);
         setDescription(corrected);
       }
     } catch {
-      setDescFixError(mode === 'fix' ? "Couldn't check spelling — try again." : "Couldn't improve the text — try again.");
+      if (descGen.current === submitGen) setDescFixError(mode === 'fix' ? "Couldn't check spelling — try again." : "Couldn't improve the text — try again.");
     } finally {
       setDescFixing(null);
     }
@@ -331,6 +340,7 @@ export function TaskModal({ task, defaultStatus, defaultSprint, sprints, team, p
     if (descPreFix === null) return;
     setDescription(descPreFix);
     setDescPreFix(null);
+    descGen.current++;
   };
 
   const handleSubmit = (e: React.FormEvent): void => {
@@ -340,6 +350,8 @@ export function TaskModal({ task, defaultStatus, defaultSprint, sprints, team, p
     setTitleFixError(null);
     setDescPreFix(null);
     setDescFixError(null);
+    titleGen.current++;
+    descGen.current++;
     const assignees: AssigneeRef[] = assigneeKeys.map(k => {
       const sep = k.indexOf(':');
       const type = k.slice(0, sep) as AssigneeType;
@@ -409,7 +421,7 @@ export function TaskModal({ task, defaultStatus, defaultSprint, sprints, team, p
               label="Task Title (What)"
               isRequired
               value={title}
-              onChange={v => { setTitle(v); setTitlePreFix(null); }}
+              onChange={v => { setTitle(v); setTitlePreFix(null); titleGen.current++; }}
             />
             {titleFixError && (
               <p role="alert" data-testid="proofread-error" className="mt-1 text-sm text-rose-600 dark:text-rose-400">{titleFixError}</p>
@@ -434,7 +446,7 @@ export function TaskModal({ task, defaultStatus, defaultSprint, sprints, team, p
               label="Description"
               rows={2}
               value={description}
-              onChange={v => { setDescription(v); setDescPreFix(null); }}
+              onChange={v => { setDescription(v); setDescPreFix(null); descGen.current++; }}
             />
             {descFixError && (
               <p role="alert" data-testid="proofread-error" className="mt-1 text-sm text-rose-600 dark:text-rose-400">{descFixError}</p>

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Plus, RefreshCw } from 'lucide-react';
 import { Modal } from './Modal';
 import { EyebrowBadge } from './EyebrowBadge';
@@ -118,21 +118,24 @@ function RecurringForm({
     setForm(prev => ({ ...prev, [key]: value }));
   // Proofread state (TaskComments pattern) — description only.
   const [fixing, setFixing] = useState<'fix' | 'improve' | null>(null);
+  const genRef = useRef<number>(0);
   const [preFix, setPreFix] = useState<string | null>(null);
   const [fixError, setFixError] = useState<string | null>(null);
 
   const handleFix = async (mode: 'fix' | 'improve'): Promise<void> => {
     if (form.description.trim().length < 3 || fixing) return;
+    const submitGen = genRef.current;
     setFixing(mode);
     setFixError(null);
     try {
       const { corrected } = await api.proofreadText(form.description, mode);
+      if (genRef.current !== submitGen) return; // Field changed mid-flight — drop the stale completion.
       if (corrected !== form.description) {
         if (preFix === null) setPreFix(form.description);
         set('description', corrected);
       }
     } catch {
-      setFixError(mode === 'fix' ? "Couldn't check spelling — try again." : "Couldn't improve the text — try again.");
+      if (genRef.current === submitGen) setFixError(mode === 'fix' ? "Couldn't check spelling — try again." : "Couldn't improve the text — try again.");
     } finally {
       setFixing(null);
     }
@@ -142,6 +145,7 @@ function RecurringForm({
     if (preFix === null) return;
     set('description', preFix);
     setPreFix(null);
+    genRef.current++;
   };
 
   const handleCadence = (cadence: RecurringCadence): void => {
@@ -174,7 +178,7 @@ function RecurringForm({
           id="recurring-description"
           value={form.description}
           rows={2}
-          onChange={e => { set('description', e.target.value); setPreFix(null); }}
+          onChange={e => { set('description', e.target.value); setPreFix(null); genRef.current++; }}
           placeholder="Spawned onto each generated task (optional)"
           className={`${TEXT_FIELD} resize-y`}
         />

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { MessageSquare } from 'lucide-react';
 import { api } from '../api';
 import { GLASS_PILL } from '../constants';
@@ -18,6 +18,7 @@ export function TaskComments({ taskId, canPost }: TaskCommentsProps) {
   const [postError, setPostError] = useState<string | null>(null);
   const [posting, setPosting] = useState<boolean>(false);
   const [fixing, setFixing] = useState<'fix' | 'improve' | null>(null);
+  const genRef = useRef<number>(0);
   const [preFix, setPreFix] = useState<string | null>(null);
   const [fixError, setFixError] = useState<string | null>(null);
 
@@ -38,6 +39,7 @@ export function TaskComments({ taskId, canPost }: TaskCommentsProps) {
     setComments(null);
     setLoadError(null);
     setDraft('');
+    genRef.current++;
     setPostError(null);
     setPreFix(null);
     setFixError(null);
@@ -57,6 +59,7 @@ export function TaskComments({ taskId, canPost }: TaskCommentsProps) {
     try {
       await api.postTaskComment(taskId, body);
       setDraft('');
+      genRef.current++;
       setPreFix(null);
       setFixError(null);
       await load({ current: false });
@@ -69,16 +72,18 @@ export function TaskComments({ taskId, canPost }: TaskCommentsProps) {
 
   const handleFix = async (mode: 'fix' | 'improve'): Promise<void> => {
     if (draft.trim().length < 3 || fixing) return;
+    const submitGen = genRef.current;
     setFixing(mode);
     setFixError(null);
     try {
       const { corrected } = await api.proofreadText(draft, mode);
+      if (genRef.current !== submitGen) return; // Field changed mid-flight — drop the stale completion.
       if (corrected !== draft) {
         if (preFix === null) setPreFix(draft);
         setDraft(corrected);
       }
     } catch {
-      setFixError(mode === 'fix' ? "Couldn't check spelling — try again." : "Couldn't improve the text — try again.");
+      if (genRef.current === submitGen) setFixError(mode === 'fix' ? "Couldn't check spelling — try again." : "Couldn't improve the text — try again.");
     } finally {
       setFixing(null);
     }
@@ -88,6 +93,7 @@ export function TaskComments({ taskId, canPost }: TaskCommentsProps) {
     if (preFix === null) return;
     setDraft(preFix);
     setPreFix(null);
+    genRef.current++;
   };
 
   return (
@@ -124,7 +130,7 @@ export function TaskComments({ taskId, canPost }: TaskCommentsProps) {
         <div className="mt-3 space-y-2">
           <textarea
             value={draft}
-            onChange={e => { setDraft(e.target.value); setPreFix(null); }}
+            onChange={e => { setDraft(e.target.value); setPreFix(null); genRef.current++; }}
             placeholder="Write a comment…"
             rows={3}
             maxLength={2000}

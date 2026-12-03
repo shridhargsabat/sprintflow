@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type React from 'react';
 import { ClipboardList, Pencil, Trash2 } from 'lucide-react';
 import { GLASS_PILL, GLASS_SUBCARD } from '../constants';
@@ -78,9 +78,11 @@ export function TemplatesModal({ onClose, onChanged }: { onClose: () => void; on
   const [saving, setSaving] = useState(false);
   // Proofread state (TaskComments pattern): description and checklist are independent.
   const [descFixing, setDescFixing] = useState<'fix' | 'improve' | null>(null);
+  const descGen = useRef<number>(0);
   const [descPreFix, setDescPreFix] = useState<string | null>(null);
   const [descFixError, setDescFixError] = useState<string | null>(null);
   const [checkFixing, setCheckFixing] = useState<'fix' | 'improve' | null>(null);
+  const checkGen = useRef<number>(0);
   const [checkPreFix, setCheckPreFix] = useState<string | null>(null);
   const [checkFixError, setCheckFixError] = useState<string | null>(null);
 
@@ -89,6 +91,8 @@ export function TemplatesModal({ onClose, onChanged }: { onClose: () => void; on
     setDescFixError(null);
     setCheckPreFix(null);
     setCheckFixError(null);
+    descGen.current++;
+    checkGen.current++;
   };
 
   const set = (patch: Partial<FormState>): void => setForm(prev => ({ ...prev, ...patch }));
@@ -163,16 +167,18 @@ export function TemplatesModal({ onClose, onChanged }: { onClose: () => void; on
 
   const handleFixDescription = async (mode: 'fix' | 'improve'): Promise<void> => {
     if (form.description.trim().length < 3 || descFixing) return;
+    const submitGen = descGen.current;
     setDescFixing(mode);
     setDescFixError(null);
     try {
       const { corrected } = await api.proofreadText(form.description, mode);
+      if (descGen.current !== submitGen) return; // Field changed mid-flight — drop the stale completion.
       if (corrected !== form.description) {
         if (descPreFix === null) setDescPreFix(form.description);
         set({ description: corrected });
       }
     } catch {
-      setDescFixError(mode === 'fix' ? "Couldn't check spelling — try again." : "Couldn't improve the text — try again.");
+      if (descGen.current === submitGen) setDescFixError(mode === 'fix' ? "Couldn't check spelling — try again." : "Couldn't improve the text — try again.");
     } finally {
       setDescFixing(null);
     }
@@ -182,20 +188,23 @@ export function TemplatesModal({ onClose, onChanged }: { onClose: () => void; on
     if (descPreFix === null) return;
     set({ description: descPreFix });
     setDescPreFix(null);
+    descGen.current++;
   };
 
   const handleFixChecklist = async (mode: 'fix' | 'improve'): Promise<void> => {
     if (form.checklist.trim().length < 3 || checkFixing) return;
+    const submitGen = checkGen.current;
     setCheckFixing(mode);
     setCheckFixError(null);
     try {
       const { corrected } = await api.proofreadText(form.checklist, mode);
+      if (checkGen.current !== submitGen) return; // Field changed mid-flight — drop the stale completion.
       if (corrected !== form.checklist) {
         if (checkPreFix === null) setCheckPreFix(form.checklist);
         set({ checklist: corrected });
       }
     } catch {
-      setCheckFixError(mode === 'fix' ? "Couldn't check spelling — try again." : "Couldn't improve the text — try again.");
+      if (checkGen.current === submitGen) setCheckFixError(mode === 'fix' ? "Couldn't check spelling — try again." : "Couldn't improve the text — try again.");
     } finally {
       setCheckFixing(null);
     }
@@ -205,6 +214,7 @@ export function TemplatesModal({ onClose, onChanged }: { onClose: () => void; on
     if (checkPreFix === null) return;
     set({ checklist: checkPreFix });
     setCheckPreFix(null);
+    checkGen.current++;
   };
 
   return (
@@ -285,7 +295,7 @@ export function TemplatesModal({ onClose, onChanged }: { onClose: () => void; on
               <input type="text" value={form.title_prefix} onChange={e => set({ title_prefix: e.target.value })} placeholder="Title prefix, e.g. [Bug]" aria-label="Title prefix" className={`w-full ${FIELD}`} />
             </div>
             <div data-testid="proofread-field-template-description">
-              <textarea rows={2} value={form.description} onChange={e => { set({ description: e.target.value }); setDescPreFix(null); }} placeholder="Default description…" aria-label="Default description" className={`w-full ${FIELD}`} />
+              <textarea rows={2} value={form.description} onChange={e => { set({ description: e.target.value }); setDescPreFix(null); descGen.current++; }} placeholder="Default description…" aria-label="Default description" className={`w-full ${FIELD}`} />
               {descFixError && (
                 <p role="alert" data-testid="proofread-error" className="mt-1 text-sm text-rose-600 dark:text-rose-400">{descFixError}</p>
               )}
@@ -323,7 +333,7 @@ export function TemplatesModal({ onClose, onChanged }: { onClose: () => void; on
             </div>
             <input type="text" value={form.tags} onChange={e => set({ tags: e.target.value })} placeholder="Tags, comma-separated (must match master list)" aria-label="Template tags" className={`w-full ${FIELD}`} />
             <div data-testid="proofread-field-template-checklist">
-              <textarea rows={2} value={form.checklist} onChange={e => { set({ checklist: e.target.value }); setCheckPreFix(null); }} placeholder="Checklist, one item per line" aria-label="Template checklist" className={`w-full ${FIELD}`} />
+              <textarea rows={2} value={form.checklist} onChange={e => { set({ checklist: e.target.value }); setCheckPreFix(null); checkGen.current++; }} placeholder="Checklist, one item per line" aria-label="Template checklist" className={`w-full ${FIELD}`} />
               {checkFixError && (
                 <p role="alert" data-testid="proofread-error" className="mt-1 text-sm text-rose-600 dark:text-rose-400">{checkFixError}</p>
               )}
