@@ -250,3 +250,11 @@ class PointsScalePayload(BaseModel):
         if len(set(cleaned)) != len(cleaned):
             raise ValueError("Scale entries must be unique")
         return cleaned
+
+
+class ProofreadPayload(BaseModel):
+    text: str = Field(min_length=1, max_length=2000)
+
+
+class ProofreadResponse(BaseModel):
+    corrected: str
