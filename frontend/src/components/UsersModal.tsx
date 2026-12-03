@@ -73,6 +73,10 @@ export function UsersModal({ onClose }: { onClose: () => void }): React.JSX.Elem
       setError('Name and email are required');
       return;
     }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      setError('Enter a valid email address');
+      return;
+    }
     if (password.length < 8) {
       setError('Password must be at least 8 characters');
       return;
@@ -147,6 +151,10 @@ export function UsersModal({ onClose }: { onClose: () => void }): React.JSX.Elem
     const isSelf = me != null && String(me.id) === String(u.id);
     if (ePassword.trim() !== '' && ePassword.length < 8) {
       setError('Password must be at least 8 characters');
+      return;
+    }
+    if (eEmail.trim() !== '' && eEmail.trim().toLowerCase() !== u.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(eEmail.trim())) {
+      setError('Enter a valid email address');
       return;
     }
     const patch: UpdateUserPayload = {};
@@ -251,6 +259,7 @@ export function UsersModal({ onClose }: { onClose: () => void }): React.JSX.Elem
                           value={eName}
                           onChange={setEName}
                           placeholder="Full name"
+                          isDisabled={eSaving}
                         />
                       </div>
                       {!isSelf ? (
@@ -261,7 +270,8 @@ export function UsersModal({ onClose }: { onClose: () => void }): React.JSX.Elem
                             size="sm"
                             options={ROLES}
                             value={eRole}
-                            onChange={(v) => setERole((v ?? 'member') as Role)}
+                            onChange={(v: string | null) => { if (v !== null) setERole(v as Role); }}
+                            isDisabled={eSaving}
                           />
                         </div>
                       ) : (
@@ -280,6 +290,7 @@ export function UsersModal({ onClose }: { onClose: () => void }): React.JSX.Elem
                           value={eEmail}
                           onChange={setEEmail}
                           placeholder="Email"
+                          isDisabled={eSaving}
                         />
                       </div>
                       <div className="w-36 shrink-0">
@@ -291,6 +302,7 @@ export function UsersModal({ onClose }: { onClose: () => void }): React.JSX.Elem
                           value={ePassword}
                           onChange={setEPassword}
                           placeholder="New pw (blank=keep)"
+                          isDisabled={eSaving}
                         />
                       </div>
                     </div>
@@ -300,6 +312,7 @@ export function UsersModal({ onClose }: { onClose: () => void }): React.JSX.Elem
                         variant="ghost"
                         size="sm"
                         onClick={() => setEditingId(null)}
+                        isDisabled={eSaving}
                         className="pointer-coarse:min-h-[44px]"
                       />
                       <Button
@@ -351,7 +364,7 @@ export function UsersModal({ onClose }: { onClose: () => void }): React.JSX.Elem
               );
             })}
           </div>
-          <form onSubmit={handleCreate} className="pt-3 border-t border-slate-900/10 dark:border-white/10">
+          <form onSubmit={handleCreate} noValidate className="pt-3 border-t border-slate-900/10 dark:border-white/10">
             <fieldset disabled={loadFailed} className="space-y-2 min-w-0">
             <div className="flex gap-2">
               <div className="flex-1 min-w-0">
@@ -372,7 +385,7 @@ export function UsersModal({ onClose }: { onClose: () => void }): React.JSX.Elem
                   size="sm"
                   options={ROLES}
                   value={role}
-                  onChange={(v) => setRole((v ?? 'member') as Role)}
+                  onChange={(v: string | null) => { if (v !== null) setRole(v as Role); }}
                 />
               </div>
             </div>
