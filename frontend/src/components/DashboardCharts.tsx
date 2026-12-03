@@ -114,7 +114,7 @@ export default function DashboardCharts({
 
   return (
     <>
-      <div className={`lg-enter lg-delay-2 lg-card-hover md:col-span-3 lg:col-span-3 rounded-[32px] p-5 flex flex-col justify-between ${GLASS_PANEL}`}>
+      <div className={`lg-enter lg-delay-2 lg-card-hover md:col-span-3 lg:col-span-3 max-lg:order-3 rounded-[32px] p-5 flex flex-col justify-between ${GLASS_PANEL}`}>
         <div className="flex items-center justify-between mb-2">
           <div>
             <h3 className="text-sm font-semibold tracking-tight">Priority Mix</h3>
@@ -151,7 +151,7 @@ export default function DashboardCharts({
         </div>
       </div>
 
-      <div className={`lg-enter lg-delay-3 lg-card-hover md:col-span-3 lg:col-span-4 rounded-[32px] p-5 flex flex-col justify-between ${GLASS_PANEL}`}>
+      <div className={`lg-enter lg-delay-3 lg-card-hover md:col-span-3 lg:col-span-4 max-lg:order-3 rounded-[32px] p-5 flex flex-col justify-between ${GLASS_PANEL}`}>
         <div className="flex items-center justify-between mb-2">
           <div>
             <h3 className="text-sm font-semibold tracking-tight">Sprint Burndown</h3>
