@@ -117,24 +117,24 @@ function RecurringForm({
   const set = <K extends keyof RecurringFormValues>(key: K, value: RecurringFormValues[K]): void =>
     setForm(prev => ({ ...prev, [key]: value }));
   // Proofread state (TaskComments pattern) — description only.
-  const [fixing, setFixing] = useState<boolean>(false);
+  const [fixing, setFixing] = useState<'fix' | 'improve' | null>(null);
   const [preFix, setPreFix] = useState<string | null>(null);
   const [fixError, setFixError] = useState<string | null>(null);
 
   const handleFix = async (mode: 'fix' | 'improve'): Promise<void> => {
     if (form.description.trim().length < 3 || fixing) return;
-    setFixing(true);
+    setFixing(mode);
     setFixError(null);
     try {
       const { corrected } = await api.proofreadText(form.description, mode);
       if (corrected !== form.description) {
-        setPreFix(form.description);
+        if (preFix === null) setPreFix(form.description);
         set('description', corrected);
       }
     } catch {
       setFixError(mode === 'fix' ? "Couldn't check spelling — try again." : "Couldn't improve the text — try again.");
     } finally {
-      setFixing(false);
+      setFixing(null);
     }
   };
 
@@ -174,7 +174,7 @@ function RecurringForm({
           id="recurring-description"
           value={form.description}
           rows={2}
-          onChange={e => set('description', e.target.value)}
+          onChange={e => { set('description', e.target.value); setPreFix(null); }}
           placeholder="Spawned onto each generated task (optional)"
           className={`${TEXT_FIELD} resize-y`}
         />
@@ -182,8 +182,8 @@ function RecurringForm({
           <p role="alert" data-testid="proofread-error" className="mt-1 text-sm text-rose-600 dark:text-rose-400">{fixError}</p>
         )}
         <div className="mt-1.5 flex items-center gap-2 flex-wrap justify-end">
-          <ProofreadButton mode="fix" disabled={form.description.trim().length < 3 || form.description.length > 2000} loading={fixing} onFix={() => { void handleFix('fix'); }} />
-          <ProofreadButton mode="improve" disabled={form.description.trim().length < 3 || form.description.length > 2000} loading={fixing} onFix={() => { void handleFix('improve'); }} />
+          <ProofreadButton mode="fix" disabled={form.description.trim().length < 3 || form.description.length > 2000 || fixing !== null} loading={fixing === 'fix'} onFix={() => { void handleFix('fix'); }} />
+          <ProofreadButton mode="improve" disabled={form.description.trim().length < 3 || form.description.length > 2000 || fixing !== null} loading={fixing === 'improve'} onFix={() => { void handleFix('improve'); }} />
           {preFix !== null && (
             <button
               type="button"
