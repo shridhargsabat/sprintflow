@@ -1,4 +1,4 @@
-import { Sparkles } from 'lucide-react';
+import { Loader2, Sparkles } from 'lucide-react';
 import { GLASS_PILL } from '../constants';
 
 export type ProofreadMode = 'fix' | 'improve';
@@ -20,10 +20,15 @@ export function ProofreadButton({ mode, disabled, loading, onFix }: {
       disabled={disabled || loading}
       data-testid={mode === 'fix' ? 'proofread-button' : 'proofread-improve-button'}
       aria-label={aria}
+      aria-busy={loading || undefined}
       title={aria}
       className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-full text-xs font-medium pointer-coarse:min-h-[44px] disabled:opacity-50 ${GLASS_PILL}`}
     >
-      <Sparkles className="w-3.5 h-3.5" />
+      {loading ? (
+        <Loader2 className="w-3.5 h-3.5 animate-spin motion-reduce:animate-none" aria-hidden="true" />
+      ) : (
+        <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+      )}
       {loading ? busy : label}
     </button>
   );
