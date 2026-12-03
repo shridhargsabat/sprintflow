@@ -20,6 +20,7 @@ import tasktemplates
 import timetracking
 from routers import auth as auth_router
 from routers import board, demo, settings, sprints, tags, tasks, team, users
+from routers import assist
 from routers import notifications
 from routers.board import MAX_IMPORT_BODY_BYTES
 
@@ -144,3 +145,4 @@ app.include_router(githubint.router)
 app.include_router(bulk.router)
 app.include_router(tasktemplates.router)
 app.include_router(epics.router)
+app.include_router(assist.router)
