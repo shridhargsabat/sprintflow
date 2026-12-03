@@ -1,15 +1,20 @@
 import type React from 'react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
-import { Pencil, Search, Trash2 } from 'lucide-react';
-import { GLASS_PILL, GLASS_SUBCARD } from '../constants';
+import { Pencil, Trash2 } from 'lucide-react';
+import { Badge } from '@astryxdesign/core/Badge';
+import { Banner } from '@astryxdesign/core/Banner';
+import { Button } from '@astryxdesign/core/Button';
+import { Selector } from '@astryxdesign/core/Selector';
+import { TextArea } from '@astryxdesign/core/TextArea';
+import { TextInput } from '@astryxdesign/core/TextInput';
+import { GLASS_SUBCARD } from '../constants';
 import { getInitials } from '../utils/format';
 import type { Task, TeamMember } from '../types';
 import { api } from '../api';
 import type { ManagedUser } from '../api';
 import type { BulkMemberEntry } from '../hooks/useBoard';
 import type { BulkAddMembersResult } from '../hooks/useBoard';
-import Dropdown from './Dropdown';
 import { ConfirmDialog } from './ConfirmDialog';
 import { Modal, MODAL_HEADER_CLASS } from './Modal';
 import { usePermissions } from '../auth/usePermissions';
@@ -43,8 +48,6 @@ const MEMBER_COLORS = [
   'bg-orange-500',
   'bg-slate-500'
 ];
-
-const FIELD_INPUT = 'px-2.5 py-2.5 md:py-1.5 rounded-xl text-base md:text-xs bg-slate-900/[0.05] dark:bg-black/25 backdrop-blur-xl border border-white/60 dark:border-white/[0.14] shadow-[inset_0_2px_8px_rgba(15,23,42,0.10),inset_0_-1px_0_rgba(255,255,255,0.55)] dark:shadow-[inset_0_2px_8px_rgba(0,0,0,0.4)] outline-none transition focus:border-blue-400/60 focus-visible:ring-2 focus-visible:ring-blue-500/50 field-text';
 
 interface EditDraft {
   name: string;
@@ -169,7 +172,7 @@ export function TeamModal({ team, tasks, newMemberName, newMemberRole, onNameCha
   }, [displayedTeam, query]);
 
   const linkOptions = useMemo(
-    () => [{ value: '', label: 'No login' }, ...(linkUsers ?? []).map(u => ({ value: String(u.id), label: u.name }))],
+    () => (linkUsers ?? []).map(u => ({ value: String(u.id), label: u.name })),
     [linkUsers]
   );
 
@@ -311,6 +314,14 @@ export function TeamModal({ team, tasks, newMemberName, newMemberRole, onNameCha
     }
   };
 
+  // Astryx TextInput sets aria-required only (no native validation), so the
+  // native required guard on the add form is enforced here instead.
+  const handleAdd = (e: React.FormEvent): void => {
+    e.preventDefault();
+    if (newMemberName.trim() === '') return;
+    onAddMember(e);
+  };
+
   const trimming = query.trim();
   const countLabel = trimming
     ? `${filtered.length} of ${displayedTeam.length}`
@@ -346,20 +357,18 @@ export function TeamModal({ team, tasks, newMemberName, newMemberRole, onNameCha
       }
     >
           {!canManage && (
-            <div className="rounded-2xl bg-amber-500/15 border border-amber-400/30 px-4 py-2.5 text-xs text-amber-800 dark:text-amber-200">
-              Ask an admin to edit team members.
-            </div>
+            <Banner status="warning" title="Ask an admin to edit team members." role="status" />
           )}
           <div className="flex items-center gap-2">
-            <div className={`flex-1 min-w-0 flex items-center gap-2 px-3.5 py-2 rounded-full text-base md:text-xs field-text ${GLASS_PILL}`}>
-              <Search className="w-3.5 h-3.5 shrink-0 text-slate-400" />
-              <input
+            <div className="flex-1 min-w-0">
+              <TextInput
+                label="Filter by name or role"
+                isLabelHidden
                 type="search"
+                size="sm"
                 value={query}
-                onChange={e => setQuery(e.target.value)}
+                onChange={setQuery}
                 placeholder="Filter by name or role..."
-                aria-label="Filter by name or role"
-                className="flex-1 min-w-0 bg-transparent outline-none placeholder:text-slate-400"
               />
             </div>
             <span className="text-[11px] text-slate-500 dark:text-slate-400 whitespace-nowrap">{countLabel}</span>
@@ -387,69 +396,77 @@ export function TeamModal({ team, tasks, newMemberName, newMemberRole, onNameCha
                     {isEditing ? (
                       <div className="flex-1 min-w-0 space-y-2">
                         <div className="flex gap-2">
-                          <input
-                            type="text"
-                            value={draft.name}
-                            onChange={e => setDraft(d => ({ ...d, name: e.target.value }))}
-                            placeholder="Name"
-                            aria-label="Name"
-                            disabled={isSaving}
-                            className={`flex-1 min-w-0 font-semibold ${FIELD_INPUT}`}
-                          />
-                          <input
-                            type="text"
-                            value={draft.role}
-                            onChange={e => setDraft(d => ({ ...d, role: e.target.value }))}
-                            placeholder="Role"
-                            aria-label="Role"
-                            disabled={isSaving}
-                            className={`w-24 ${FIELD_INPUT}`}
-                          />
-                          <input
-                            type="number"
-                            inputMode="numeric"
-                            min={0}
-                            max={9999}
-                            step={1}
-                            value={draft.capacity}
-                            onChange={e => setDraft(d => ({ ...d, capacity: e.target.value }))}
-                            placeholder="Cap pts"
-                            aria-label="Capacity (story points, empty = unset)"
-                            title="Sprint capacity in story points — empty means unset"
-                            disabled={isSaving}
-                            className={`w-20 ${FIELD_INPUT}`}
-                          />
+                          <div className="flex-1 min-w-0">
+                            <TextInput
+                              label={`Member name for ${m.name}`}
+                              isLabelHidden
+                              size="sm"
+                              value={draft.name}
+                              onChange={(v) => setDraft(d => ({ ...d, name: v }))}
+                              placeholder="Name"
+                              isDisabled={isSaving}
+                            />
+                          </div>
+                          <div className="w-24 shrink-0">
+                            <TextInput
+                              label={`Role for ${m.name}`}
+                              isLabelHidden
+                              size="sm"
+                              value={draft.role}
+                              onChange={(v) => setDraft(d => ({ ...d, role: v }))}
+                              placeholder="Role"
+                              isDisabled={isSaving}
+                            />
+                          </div>
+                          <div className="w-20 shrink-0">
+                            {/* Astryx TextInput has no number type — text plus the numeric touch
+                                pad; saveEdit's JS guard (digits only, ≤ 9999) is the validation. */}
+                            <TextInput
+                              label={`Capacity in story points for ${m.name}, empty means unset`}
+                              isLabelHidden
+                              size="sm"
+                              inputMode="numeric"
+                              value={draft.capacity}
+                              onChange={(v) => setDraft(d => ({ ...d, capacity: v }))}
+                              placeholder="Cap pts"
+                              labelTooltip="Sprint capacity in story points — empty means unset"
+                              isDisabled={isSaving}
+                            />
+                          </div>
                         </div>
                         <div className="flex items-center gap-2 flex-wrap">
                           {linkUsers !== null && (
                             <div className="w-32 shrink-0">
-                              <Dropdown
-                                value={draft.userId}
-                                onChange={(v) => setDraft(d => ({ ...d, userId: v }))}
+                              <Selector
+                                label={`Linked login for ${m.name}`}
+                                isLabelHidden
+                                size="sm"
                                 options={linkOptions}
+                                value={draft.userId === '' ? null : draft.userId}
+                                onChange={(v) => setDraft(d => ({ ...d, userId: v ?? '' }))}
                                 placeholder="No login"
-                                className="inline-flex w-full items-center justify-between gap-1 rounded-xl px-2 py-2.5 md:py-1.5 text-base md:text-[11px] font-medium pointer-coarse:min-h-[44px] bg-slate-900/[0.05] dark:bg-black/25 backdrop-blur-xl border border-white/60 dark:border-white/[0.14] outline-none transition focus:border-blue-400/60 focus-visible:ring-2 focus-visible:ring-blue-500/50 field-text"
+                                hasClear
                               />
                             </div>
                           )}
                           <AvatarSwatches value={draft.color} onChange={(c) => setDraft(d => ({ ...d, color: c }))} disabled={isSaving} />
                           <div className="flex-1" />
-                          <button
-                            type="button"
+                          <Button
+                            label="Cancel"
+                            variant="ghost"
+                            size="sm"
                             onClick={() => setEditingId(null)}
-                            disabled={isSaving}
-                            className="px-3 py-1.5 rounded-full text-[11px] font-medium pointer-coarse:min-h-[44px] hover:bg-white/60 dark:hover:bg-white/10 disabled:opacity-50"
-                          >
-                            Cancel
-                          </button>
-                          <button
-                            type="button"
+                            isDisabled={isSaving}
+                            className="pointer-coarse:min-h-[44px]"
+                          />
+                          <Button
+                            label="Save"
+                            variant="primary"
+                            size="sm"
                             onClick={() => void saveEdit(m)}
-                            disabled={isSaving}
-                            className="px-3 py-1.5 rounded-full text-[11px] font-semibold pointer-coarse:min-h-[44px] bg-gradient-to-b from-[#0a84ff] to-[#0066dc] text-white disabled:opacity-50"
-                          >
-                            {isSaving ? 'Saving…' : 'Save'}
-                          </button>
+                            isLoading={isSaving}
+                            className="pointer-coarse:min-h-[44px]"
+                          />
                         </div>
                       </div>
                     ) : (
@@ -461,14 +478,10 @@ export function TeamModal({ team, tasks, newMemberName, newMemberRole, onNameCha
                           </div>
                         </div>
                         {m.capacity_points != null && (
-                          <span className="shrink-0 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-blue-500/15 text-blue-700 dark:text-blue-300 border border-blue-400/30">
-                            cap {m.capacity_points} pts
-                          </span>
+                          <Badge variant="info" label={`cap ${m.capacity_points} pts`} />
                         )}
                         {count !== null && (
-                          <span className="shrink-0 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-500/15 text-slate-600 dark:text-slate-300 border border-white/40 dark:border-white/10">
-                            {count} {count === 1 ? 'task' : 'tasks'}
-                          </span>
+                          <Badge variant="neutral" label={`${count} ${count === 1 ? 'task' : 'tasks'}`} />
                         )}
                         {canManage && (
                           <>
@@ -504,11 +517,36 @@ export function TeamModal({ team, tasks, newMemberName, newMemberRole, onNameCha
           </div>
           {canManage && (
             <>
-              <form onSubmit={onAddMember} className="flex flex-col md:flex-row gap-2 pt-3 border-t border-slate-900/10 dark:border-white/10">
-                <input type="text" required value={newMemberName} onChange={e => onNameChange(e.target.value)} placeholder="New member name..." aria-label="New member name" className={`flex-1 min-w-0 px-3.5 py-2 rounded-full text-base md:text-xs field-text ${GLASS_PILL}`} />
+              <form onSubmit={handleAdd} className="flex flex-col md:flex-row gap-2 pt-3 border-t border-slate-900/10 dark:border-white/10">
+                <div className="flex-1 min-w-0">
+                  <TextInput
+                    label="New member name"
+                    isLabelHidden
+                    size="sm"
+                    value={newMemberName}
+                    onChange={onNameChange}
+                    placeholder="New member name..."
+                    isRequired
+                  />
+                </div>
                 <div className="flex gap-2 md:contents">
-                  <input type="text" value={newMemberRole} onChange={e => onRoleChange(e.target.value)} placeholder="Role" aria-label="New member role" className={`flex-1 md:flex-none min-w-0 md:w-24 px-3 py-2 rounded-full text-base md:text-xs field-text ${GLASS_PILL}`} />
-                  <button type="submit" className="px-4 py-2 rounded-full text-xs font-semibold shrink-0 pointer-coarse:min-h-[44px] bg-gradient-to-b from-[#0a84ff] to-[#0066dc] text-white">Add</button>
+                  <div className="flex-1 md:flex-none min-w-0 md:w-24">
+                    <TextInput
+                      label="New member role"
+                      isLabelHidden
+                      size="sm"
+                      value={newMemberRole}
+                      onChange={onRoleChange}
+                      placeholder="Role"
+                    />
+                  </div>
+                  <Button
+                    label="Add"
+                    variant="primary"
+                    size="sm"
+                    type="submit"
+                    className="shrink-0 pointer-coarse:min-h-[44px]"
+                  />
                 </div>
               </form>
               {linkUsers !== null && (() => {
@@ -517,41 +555,41 @@ export function TeamModal({ team, tasks, newMemberName, newMemberRole, onNameCha
                 return (
                   <div className="flex gap-2 items-center">
                     <div className="flex-1 min-w-0">
-                      <Dropdown
-                        value=""
+                      <Selector
+                        label="Add existing login as member"
+                        isLabelHidden
+                        size="sm"
+                        options={unlinked.map(u => ({ value: String(u.id), label: `${u.name} (${u.email})` }))}
+                        value={undefined}
                         onChange={(v) => {
                           const u = unlinked.find(x => String(x.id) === v);
                           if (u) void onAddMemberFromUser({ id: u.id, name: u.name });
                         }}
-                        options={[{ value: '', label: 'Add existing login as member...' }, ...unlinked.map(u => ({ value: String(u.id), label: `${u.name} (${u.email})` }))]}
-                        className={`inline-flex w-full items-center justify-between gap-2 rounded-full px-3.5 py-2 text-base md:text-xs pointer-coarse:min-h-[44px] field-text ${GLASS_PILL}`}
+                        placeholder="Add existing login as member..."
                       />
                     </div>
                   </div>
                 );
               })()}
               <div className="pt-3 border-t border-slate-900/10 dark:border-white/10 space-y-2">
-                <label htmlFor="team-bulk-add" className="block text-xs font-medium text-slate-600 dark:text-slate-300">
-                  Bulk add — one &ldquo;Name[, Role]&rdquo; per line
-                </label>
-                <textarea
-                  id="team-bulk-add"
-                  value={bulkText}
-                  onChange={e => setBulkText(e.target.value)}
+                <TextArea
+                  label="Bulk add — one “Name[, Role]” per line"
+                  size="sm"
                   rows={3}
+                  value={bulkText}
+                  onChange={setBulkText}
                   placeholder={'Ada Lovelace, Engineer\nGrace Hopper, Designer'}
-                  disabled={bulkBusy}
-                  className={`w-full px-3.5 py-2.5 rounded-2xl text-base md:text-xs field-text resize-y ${GLASS_PILL}`}
+                  isDisabled={bulkBusy}
                 />
                 <div className="flex items-center gap-2">
-                  <button
-                    type="button"
+                  <Button
+                    label="Add all"
+                    variant="primary"
+                    size="sm"
                     onClick={() => void runBulkAdd()}
-                    disabled={bulkBusy}
-                    className="px-4 py-2 rounded-full text-xs font-semibold pointer-coarse:min-h-[44px] bg-gradient-to-b from-[#0a84ff] to-[#0066dc] text-white disabled:opacity-50"
-                  >
-                    {bulkBusy ? 'Adding…' : 'Add all'}
-                  </button>
+                    isLoading={bulkBusy}
+                    className="pointer-coarse:min-h-[44px]"
+                  />
                   {bulkReport && bulkReport.added.length > 0 && (
                     <span className="text-[11px] text-emerald-700 dark:text-emerald-300">
                       Added {bulkReport.added.length}: {bulkReport.added.join(', ')}
