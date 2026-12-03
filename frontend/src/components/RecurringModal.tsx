@@ -5,7 +5,8 @@ import { EyebrowBadge } from './EyebrowBadge';
 import { EmptyState } from './EmptyState';
 import ConfirmDialog from './ConfirmDialog';
 import { GLASS_PILL } from '../constants';
-import { getToken } from '../api';
+import { api, getToken } from '../api';
+import { ProofreadButton } from './ProofreadButton';
 import { usePermissions } from '../auth/usePermissions';
 
 export type RecurringCadence = 'weekly' | 'biweekly' | 'monthly';
@@ -115,6 +116,33 @@ function RecurringForm({
   const [form, setForm] = useState<RecurringFormValues>(initial);
   const set = <K extends keyof RecurringFormValues>(key: K, value: RecurringFormValues[K]): void =>
     setForm(prev => ({ ...prev, [key]: value }));
+  // Proofread state (TaskComments pattern) — description only.
+  const [fixing, setFixing] = useState<boolean>(false);
+  const [preFix, setPreFix] = useState<string | null>(null);
+  const [fixError, setFixError] = useState<string | null>(null);
+
+  const handleFix = async (): Promise<void> => {
+    if (form.description.trim().length < 3 || fixing) return;
+    setFixing(true);
+    setFixError(null);
+    try {
+      const { corrected } = await api.proofreadText(form.description);
+      if (corrected !== form.description) {
+        setPreFix(form.description);
+        set('description', corrected);
+      }
+    } catch {
+      setFixError("Couldn't check spelling — try again.");
+    } finally {
+      setFixing(false);
+    }
+  };
+
+  const handleUndoFix = (): void => {
+    if (preFix === null) return;
+    set('description', preFix);
+    setPreFix(null);
+  };
 
   const handleCadence = (cadence: RecurringCadence): void => {
     // Keep a valid day when switching between weekday (0-6) and month-day (1-31).
@@ -140,7 +168,7 @@ function RecurringForm({
           className={TEXT_FIELD}
         />
       </div>
-      <div>
+      <div data-testid="proofread-field-recurring-description">
         <label htmlFor="recurring-description" className="block text-xs font-semibold mb-1">Description</label>
         <textarea
           id="recurring-description"
@@ -150,6 +178,22 @@ function RecurringForm({
           placeholder="Spawned onto each generated task (optional)"
           className={`${TEXT_FIELD} resize-y`}
         />
+        {fixError && (
+          <p role="alert" data-testid="proofread-error" className="mt-1 text-sm text-rose-600 dark:text-rose-400">{fixError}</p>
+        )}
+        <div className="mt-1.5 flex items-center gap-2 flex-wrap justify-end">
+          <ProofreadButton disabled={form.description.trim().length < 3 || form.description.length > 2000} loading={fixing} onFix={() => { void handleFix(); }} />
+          {preFix !== null && (
+            <button
+              type="button"
+              onClick={handleUndoFix}
+              data-testid="proofread-undo"
+              className="text-xs font-medium text-blue-600 dark:text-blue-400 hover:underline px-1 py-2 pointer-coarse:min-h-[44px]"
+            >
+              Undo
+            </button>
+          )}
+        </div>
       </div>
       <div className="grid grid-cols-2 gap-3">
         <div>

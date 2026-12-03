@@ -4,6 +4,7 @@ import { api } from '../api';
 import { useAuth } from '../auth/AuthContext';
 import { GLASS_PILL } from '../constants';
 import { formatRelativeTime } from '../utils/format';
+import { ProofreadButton } from './ProofreadButton';
 import type { TimeEntry } from '../types';
 
 interface TaskTimeLogProps {
@@ -25,6 +26,10 @@ export function TaskTimeLog({ taskId, canLog }: TaskTimeLogProps) {
   const [note, setNote] = useState<string>('');
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState<boolean>(false);
+  // Proofread state (TaskComments pattern) — note input only, never the minutes input.
+  const [fixing, setFixing] = useState<boolean>(false);
+  const [preFix, setPreFix] = useState<string | null>(null);
+  const [fixError, setFixError] = useState<string | null>(null);
 
   const load = useCallback(async (cancelled: { current: boolean }): Promise<void> => {
     try {
@@ -45,6 +50,8 @@ export function TaskTimeLog({ taskId, canLog }: TaskTimeLogProps) {
     setMinutes('');
     setNote('');
     setFormError(null);
+    setPreFix(null);
+    setFixError(null);
     void load(cancelled);
     return () => { cancelled.current = true; };
   }, [load, taskId]);
@@ -65,12 +72,37 @@ export function TaskTimeLog({ taskId, canLog }: TaskTimeLogProps) {
       await api.logTaskTime(taskId, parsed, note.trim());
       setMinutes('');
       setNote('');
+      setPreFix(null);
+      setFixError(null);
       await load({ current: false });
     } catch (e) {
       setFormError(e instanceof Error ? e.message : 'Failed to log time');
     } finally {
       setSaving(false);
     }
+  };
+
+  const handleFix = async (): Promise<void> => {
+    if (note.trim().length < 3 || fixing) return;
+    setFixing(true);
+    setFixError(null);
+    try {
+      const { corrected } = await api.proofreadText(note);
+      if (corrected !== note) {
+        setPreFix(note);
+        setNote(corrected);
+      }
+    } catch {
+      setFixError("Couldn't check spelling — try again.");
+    } finally {
+      setFixing(false);
+    }
+  };
+
+  const handleUndoFix = (): void => {
+    if (preFix === null) return;
+    setNote(preFix);
+    setPreFix(null);
   };
 
   const handleDelete = async (entryId: number): Promise<void> => {
@@ -162,7 +194,21 @@ export function TaskTimeLog({ taskId, canLog }: TaskTimeLogProps) {
             >
               {saving ? 'Logging…' : 'Log time'}
             </button>
+            <ProofreadButton disabled={note.trim().length < 3 || note.length > 2000} loading={fixing} onFix={() => { void handleFix(); }} />
+            {preFix !== null && (
+              <button
+                type="button"
+                onClick={handleUndoFix}
+                data-testid="proofread-undo"
+                className="text-xs font-medium text-blue-600 dark:text-blue-400 hover:underline px-1 py-2 pointer-coarse:min-h-[44px]"
+              >
+                Undo
+              </button>
+            )}
           </div>
+          {fixError && (
+            <p role="alert" data-testid="proofread-error" className="text-sm text-rose-600 dark:text-rose-400">{fixError}</p>
+          )}
           {formError && (
             <p role="alert" data-testid="time-error" className="text-sm text-rose-600 dark:text-rose-400">{formError}</p>
           )}

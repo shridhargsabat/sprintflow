@@ -9,6 +9,7 @@ import Calendar from './Calendar';
 import { Modal } from './Modal';
 import { EyebrowBadge } from './EyebrowBadge';
 import { ErrorBanner } from './ErrorBanner';
+import { ProofreadButton } from './ProofreadButton';
 import { api, type Tag, type TaskTemplate, type UserDirectoryEntry } from '../api';
 import { usePermissions } from '../auth/usePermissions';
 import { TemplatesModal } from './TemplatesModal';
@@ -119,6 +120,13 @@ export function TaskModal({ task, defaultStatus, defaultSprint, sprints, team, p
   const [extraMembers, setExtraMembers] = useState<TeamMember[]>([]);
   const [title, setTitle] = useState<string>(task ? task.title : '');
   const [description, setDescription] = useState<string>(task ? task.description || '' : '');
+  // Proofread state (TaskComments pattern): title and description are independent.
+  const [titleFixing, setTitleFixing] = useState<boolean>(false);
+  const [titlePreFix, setTitlePreFix] = useState<string | null>(null);
+  const [titleFixError, setTitleFixError] = useState<string | null>(null);
+  const [descFixing, setDescFixing] = useState<boolean>(false);
+  const [descPreFix, setDescPreFix] = useState<string | null>(null);
+  const [descFixError, setDescFixError] = useState<string | null>(null);
   const [assigneeKeys, setAssigneeKeys] = useState<string[]>(() =>
     (task?.assignees ?? []).map(a => `${a.type}:${String(a.id)}`)
   );
@@ -273,9 +281,59 @@ export function TaskModal({ task, defaultStatus, defaultSprint, sprints, team, p
     }])
   ];
 
+  const handleFixTitle = async (): Promise<void> => {
+    if (title.trim().length < 3 || titleFixing) return;
+    setTitleFixing(true);
+    setTitleFixError(null);
+    try {
+      const { corrected } = await api.proofreadText(title);
+      if (corrected !== title) {
+        setTitlePreFix(title);
+        setTitle(corrected);
+      }
+    } catch {
+      setTitleFixError("Couldn't check spelling — try again.");
+    } finally {
+      setTitleFixing(false);
+    }
+  };
+
+  const handleUndoTitleFix = (): void => {
+    if (titlePreFix === null) return;
+    setTitle(titlePreFix);
+    setTitlePreFix(null);
+  };
+
+  const handleFixDescription = async (): Promise<void> => {
+    if (description.trim().length < 3 || descFixing) return;
+    setDescFixing(true);
+    setDescFixError(null);
+    try {
+      const { corrected } = await api.proofreadText(description);
+      if (corrected !== description) {
+        setDescPreFix(description);
+        setDescription(corrected);
+      }
+    } catch {
+      setDescFixError("Couldn't check spelling — try again.");
+    } finally {
+      setDescFixing(false);
+    }
+  };
+
+  const handleUndoDescriptionFix = (): void => {
+    if (descPreFix === null) return;
+    setDescription(descPreFix);
+    setDescPreFix(null);
+  };
+
   const handleSubmit = (e: React.FormEvent): void => {
     e.preventDefault();
     if (!title.trim()) return;
+    setTitlePreFix(null);
+    setTitleFixError(null);
+    setDescPreFix(null);
+    setDescFixError(null);
     const assignees: AssigneeRef[] = assigneeKeys.map(k => {
       const sep = k.indexOf(':');
       const type = k.slice(0, sep) as AssigneeType;
@@ -340,21 +398,53 @@ export function TaskModal({ task, defaultStatus, defaultSprint, sprints, team, p
               />
             </div>
           )}
-          <div>
+          <div data-testid="proofread-field-title">
             <TextInput
               label="Task Title (What)"
               isRequired
               value={title}
               onChange={setTitle}
             />
+            {titleFixError && (
+              <p role="alert" data-testid="proofread-error" className="mt-1 text-sm text-rose-600 dark:text-rose-400">{titleFixError}</p>
+            )}
+            <div className="mt-1.5 flex items-center gap-2 flex-wrap justify-end">
+              <ProofreadButton disabled={title.trim().length < 3 || title.length > 2000} loading={titleFixing} onFix={() => { void handleFixTitle(); }} />
+              {titlePreFix !== null && (
+                <button
+                  type="button"
+                  onClick={handleUndoTitleFix}
+                  data-testid="proofread-undo"
+                  className="text-xs font-medium text-blue-600 dark:text-blue-400 hover:underline px-1 py-2 pointer-coarse:min-h-[44px]"
+                >
+                  Undo
+                </button>
+              )}
+            </div>
           </div>
-          <div>
+          <div data-testid="proofread-field-description">
             <TextArea
               label="Description"
               rows={2}
               value={description}
               onChange={setDescription}
             />
+            {descFixError && (
+              <p role="alert" data-testid="proofread-error" className="mt-1 text-sm text-rose-600 dark:text-rose-400">{descFixError}</p>
+            )}
+            <div className="mt-1.5 flex items-center gap-2 flex-wrap justify-end">
+              <ProofreadButton disabled={description.trim().length < 3 || description.length > 2000} loading={descFixing} onFix={() => { void handleFixDescription(); }} />
+              {descPreFix !== null && (
+                <button
+                  type="button"
+                  onClick={handleUndoDescriptionFix}
+                  data-testid="proofread-undo"
+                  className="text-xs font-medium text-blue-600 dark:text-blue-400 hover:underline px-1 py-2 pointer-coarse:min-h-[44px]"
+                >
+                  Undo
+                </button>
+              )}
+            </div>
           </div>
           <div>
             <MultiSelector
