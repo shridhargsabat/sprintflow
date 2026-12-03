@@ -40,7 +40,15 @@ def _proofread_via_llm(text: str) -> str:
     req = urllib.request.Request(
         f"{base_url}/chat/completions",
         data=payload,
-        headers={"Content-Type": "application/json", "Authorization": f"Bearer {api_key}"},
+        headers={
+            "Content-Type": "application/json",
+            "Authorization": f"Bearer {api_key}",
+            # Go-relay requirements: bare-urllib UA trips Cloudflare 1010 and
+            # the relay 400s chat calls without x-opencode-session. Harmless
+            # to plain OpenAI (unknown headers are ignored).
+            "User-Agent": "SprintFlow/1.0",
+            "x-opencode-session": "sprintflow-proofread",
+        },
         method="POST",
     )
     try:
