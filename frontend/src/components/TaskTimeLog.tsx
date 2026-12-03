@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Clock, X } from 'lucide-react';
 import { api } from '../api';
 import { useAuth } from '../auth/AuthContext';
@@ -28,6 +28,7 @@ export function TaskTimeLog({ taskId, canLog }: TaskTimeLogProps) {
   const [saving, setSaving] = useState<boolean>(false);
   // Proofread state (TaskComments pattern) — note input only, never the minutes input.
   const [fixing, setFixing] = useState<'fix' | 'improve' | null>(null);
+  const genRef = useRef<number>(0);
   const [preFix, setPreFix] = useState<string | null>(null);
   const [fixError, setFixError] = useState<string | null>(null);
 
@@ -49,6 +50,7 @@ export function TaskTimeLog({ taskId, canLog }: TaskTimeLogProps) {
     setLoadError(null);
     setMinutes('');
     setNote('');
+    genRef.current++;
     setFormError(null);
     setPreFix(null);
     setFixError(null);
@@ -72,6 +74,7 @@ export function TaskTimeLog({ taskId, canLog }: TaskTimeLogProps) {
       await api.logTaskTime(taskId, parsed, note.trim());
       setMinutes('');
       setNote('');
+      genRef.current++;
       setPreFix(null);
       setFixError(null);
       await load({ current: false });
@@ -84,16 +87,18 @@ export function TaskTimeLog({ taskId, canLog }: TaskTimeLogProps) {
 
   const handleFix = async (mode: 'fix' | 'improve'): Promise<void> => {
     if (note.trim().length < 3 || fixing) return;
+    const submitGen = genRef.current;
     setFixing(mode);
     setFixError(null);
     try {
       const { corrected } = await api.proofreadText(note, mode);
+      if (genRef.current !== submitGen) return; // Field changed mid-flight — drop the stale completion.
       if (corrected !== note) {
         if (preFix === null) setPreFix(note);
         setNote(corrected);
       }
     } catch {
-      setFixError(mode === 'fix' ? "Couldn't check spelling — try again." : "Couldn't improve the text — try again.");
+      if (genRef.current === submitGen) setFixError(mode === 'fix' ? "Couldn't check spelling — try again." : "Couldn't improve the text — try again.");
     } finally {
       setFixing(null);
     }
@@ -103,6 +108,7 @@ export function TaskTimeLog({ taskId, canLog }: TaskTimeLogProps) {
     if (preFix === null) return;
     setNote(preFix);
     setPreFix(null);
+    genRef.current++;
   };
 
   const handleDelete = async (entryId: number): Promise<void> => {
@@ -178,7 +184,7 @@ export function TaskTimeLog({ taskId, canLog }: TaskTimeLogProps) {
             />
             <input
               value={note}
-              onChange={e => { setNote(e.target.value); setPreFix(null); }}
+              onChange={e => { setNote(e.target.value); setPreFix(null); genRef.current++; }}
               placeholder="What did you work on? (optional)"
               maxLength={280}
               aria-label="Time entry note"
