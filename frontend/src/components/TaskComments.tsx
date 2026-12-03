@@ -17,7 +17,7 @@ export function TaskComments({ taskId, canPost }: TaskCommentsProps) {
   const [draft, setDraft] = useState<string>('');
   const [postError, setPostError] = useState<string | null>(null);
   const [posting, setPosting] = useState<boolean>(false);
-  const [fixing, setFixing] = useState<boolean>(false);
+  const [fixing, setFixing] = useState<'fix' | 'improve' | null>(null);
   const [preFix, setPreFix] = useState<string | null>(null);
   const [fixError, setFixError] = useState<string | null>(null);
 
@@ -69,18 +69,18 @@ export function TaskComments({ taskId, canPost }: TaskCommentsProps) {
 
   const handleFix = async (mode: 'fix' | 'improve'): Promise<void> => {
     if (draft.trim().length < 3 || fixing) return;
-    setFixing(true);
+    setFixing(mode);
     setFixError(null);
     try {
       const { corrected } = await api.proofreadText(draft, mode);
       if (corrected !== draft) {
-        setPreFix(draft);
+        if (preFix === null) setPreFix(draft);
         setDraft(corrected);
       }
     } catch {
       setFixError(mode === 'fix' ? "Couldn't check spelling — try again." : "Couldn't improve the text — try again.");
     } finally {
-      setFixing(false);
+      setFixing(null);
     }
   };
 
@@ -124,7 +124,7 @@ export function TaskComments({ taskId, canPost }: TaskCommentsProps) {
         <div className="mt-3 space-y-2">
           <textarea
             value={draft}
-            onChange={e => setDraft(e.target.value)}
+            onChange={e => { setDraft(e.target.value); setPreFix(null); }}
             placeholder="Write a comment…"
             rows={3}
             maxLength={2000}
@@ -148,8 +148,8 @@ export function TaskComments({ taskId, canPost }: TaskCommentsProps) {
             >
               {posting ? 'Posting…' : 'Post'}
             </button>
-            <ProofreadButton mode="fix" disabled={draft.trim().length < 3 || draft.length > 2000} loading={fixing} onFix={() => { void handleFix('fix'); }} />
-            <ProofreadButton mode="improve" disabled={draft.trim().length < 3 || draft.length > 2000} loading={fixing} onFix={() => { void handleFix('improve'); }} />
+            <ProofreadButton mode="fix" disabled={draft.trim().length < 3 || draft.length > 2000 || fixing !== null} loading={fixing === 'fix'} onFix={() => { void handleFix('fix'); }} />
+            <ProofreadButton mode="improve" disabled={draft.trim().length < 3 || draft.length > 2000 || fixing !== null} loading={fixing === 'improve'} onFix={() => { void handleFix('improve'); }} />
             {preFix !== null && (
               <button
                 type="button"

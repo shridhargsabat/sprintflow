@@ -27,7 +27,7 @@ export function TaskTimeLog({ taskId, canLog }: TaskTimeLogProps) {
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState<boolean>(false);
   // Proofread state (TaskComments pattern) — note input only, never the minutes input.
-  const [fixing, setFixing] = useState<boolean>(false);
+  const [fixing, setFixing] = useState<'fix' | 'improve' | null>(null);
   const [preFix, setPreFix] = useState<string | null>(null);
   const [fixError, setFixError] = useState<string | null>(null);
 
@@ -84,18 +84,18 @@ export function TaskTimeLog({ taskId, canLog }: TaskTimeLogProps) {
 
   const handleFix = async (mode: 'fix' | 'improve'): Promise<void> => {
     if (note.trim().length < 3 || fixing) return;
-    setFixing(true);
+    setFixing(mode);
     setFixError(null);
     try {
       const { corrected } = await api.proofreadText(note, mode);
       if (corrected !== note) {
-        setPreFix(note);
+        if (preFix === null) setPreFix(note);
         setNote(corrected);
       }
     } catch {
       setFixError(mode === 'fix' ? "Couldn't check spelling — try again." : "Couldn't improve the text — try again.");
     } finally {
-      setFixing(false);
+      setFixing(null);
     }
   };
 
@@ -178,7 +178,7 @@ export function TaskTimeLog({ taskId, canLog }: TaskTimeLogProps) {
             />
             <input
               value={note}
-              onChange={e => setNote(e.target.value)}
+              onChange={e => { setNote(e.target.value); setPreFix(null); }}
               placeholder="What did you work on? (optional)"
               maxLength={280}
               aria-label="Time entry note"
@@ -194,8 +194,8 @@ export function TaskTimeLog({ taskId, canLog }: TaskTimeLogProps) {
             >
               {saving ? 'Logging…' : 'Log time'}
             </button>
-            <ProofreadButton mode="fix" disabled={note.trim().length < 3 || note.length > 2000} loading={fixing} onFix={() => { void handleFix('fix'); }} />
-            <ProofreadButton mode="improve" disabled={note.trim().length < 3 || note.length > 2000} loading={fixing} onFix={() => { void handleFix('improve'); }} />
+            <ProofreadButton mode="fix" disabled={note.trim().length < 3 || note.length > 2000 || fixing !== null} loading={fixing === 'fix'} onFix={() => { void handleFix('fix'); }} />
+            <ProofreadButton mode="improve" disabled={note.trim().length < 3 || note.length > 2000 || fixing !== null} loading={fixing === 'improve'} onFix={() => { void handleFix('improve'); }} />
             {preFix !== null && (
               <button
                 type="button"
