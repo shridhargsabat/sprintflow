@@ -121,18 +121,18 @@ function RecurringForm({
   const [preFix, setPreFix] = useState<string | null>(null);
   const [fixError, setFixError] = useState<string | null>(null);
 
-  const handleFix = async (): Promise<void> => {
+  const handleFix = async (mode: 'fix' | 'improve'): Promise<void> => {
     if (form.description.trim().length < 3 || fixing) return;
     setFixing(true);
     setFixError(null);
     try {
-      const { corrected } = await api.proofreadText(form.description);
+      const { corrected } = await api.proofreadText(form.description, mode);
       if (corrected !== form.description) {
         setPreFix(form.description);
         set('description', corrected);
       }
     } catch {
-      setFixError("Couldn't check spelling — try again.");
+      setFixError(mode === 'fix' ? "Couldn't check spelling — try again." : "Couldn't improve the text — try again.");
     } finally {
       setFixing(false);
     }
@@ -182,7 +182,8 @@ function RecurringForm({
           <p role="alert" data-testid="proofread-error" className="mt-1 text-sm text-rose-600 dark:text-rose-400">{fixError}</p>
         )}
         <div className="mt-1.5 flex items-center gap-2 flex-wrap justify-end">
-          <ProofreadButton disabled={form.description.trim().length < 3 || form.description.length > 2000} loading={fixing} onFix={() => { void handleFix(); }} />
+          <ProofreadButton mode="fix" disabled={form.description.trim().length < 3 || form.description.length > 2000} loading={fixing} onFix={() => { void handleFix('fix'); }} />
+          <ProofreadButton mode="improve" disabled={form.description.trim().length < 3 || form.description.length > 2000} loading={fixing} onFix={() => { void handleFix('improve'); }} />
           {preFix !== null && (
             <button
               type="button"

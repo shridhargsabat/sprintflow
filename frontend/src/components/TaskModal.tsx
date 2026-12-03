@@ -281,18 +281,18 @@ export function TaskModal({ task, defaultStatus, defaultSprint, sprints, team, p
     }])
   ];
 
-  const handleFixTitle = async (): Promise<void> => {
+  const handleFixTitle = async (mode: 'fix' | 'improve'): Promise<void> => {
     if (title.trim().length < 3 || titleFixing) return;
     setTitleFixing(true);
     setTitleFixError(null);
     try {
-      const { corrected } = await api.proofreadText(title);
+      const { corrected } = await api.proofreadText(title, mode);
       if (corrected !== title) {
         setTitlePreFix(title);
         setTitle(corrected);
       }
     } catch {
-      setTitleFixError("Couldn't check spelling — try again.");
+      setTitleFixError(mode === 'fix' ? "Couldn't check spelling — try again." : "Couldn't improve the text — try again.");
     } finally {
       setTitleFixing(false);
     }
@@ -304,18 +304,18 @@ export function TaskModal({ task, defaultStatus, defaultSprint, sprints, team, p
     setTitlePreFix(null);
   };
 
-  const handleFixDescription = async (): Promise<void> => {
+  const handleFixDescription = async (mode: 'fix' | 'improve'): Promise<void> => {
     if (description.trim().length < 3 || descFixing) return;
     setDescFixing(true);
     setDescFixError(null);
     try {
-      const { corrected } = await api.proofreadText(description);
+      const { corrected } = await api.proofreadText(description, mode);
       if (corrected !== description) {
         setDescPreFix(description);
         setDescription(corrected);
       }
     } catch {
-      setDescFixError("Couldn't check spelling — try again.");
+      setDescFixError(mode === 'fix' ? "Couldn't check spelling — try again." : "Couldn't improve the text — try again.");
     } finally {
       setDescFixing(false);
     }
@@ -409,7 +409,8 @@ export function TaskModal({ task, defaultStatus, defaultSprint, sprints, team, p
               <p role="alert" data-testid="proofread-error" className="mt-1 text-sm text-rose-600 dark:text-rose-400">{titleFixError}</p>
             )}
             <div className="mt-1.5 flex items-center gap-2 flex-wrap justify-end">
-              <ProofreadButton disabled={title.trim().length < 3 || title.length > 2000} loading={titleFixing} onFix={() => { void handleFixTitle(); }} />
+              <ProofreadButton mode="fix" disabled={title.trim().length < 3 || title.length > 2000} loading={titleFixing} onFix={() => { void handleFixTitle('fix'); }} />
+              <ProofreadButton mode="improve" disabled={title.trim().length < 3 || title.length > 2000} loading={titleFixing} onFix={() => { void handleFixTitle('improve'); }} />
               {titlePreFix !== null && (
                 <button
                   type="button"
@@ -433,7 +434,8 @@ export function TaskModal({ task, defaultStatus, defaultSprint, sprints, team, p
               <p role="alert" data-testid="proofread-error" className="mt-1 text-sm text-rose-600 dark:text-rose-400">{descFixError}</p>
             )}
             <div className="mt-1.5 flex items-center gap-2 flex-wrap justify-end">
-              <ProofreadButton disabled={description.trim().length < 3 || description.length > 2000} loading={descFixing} onFix={() => { void handleFixDescription(); }} />
+              <ProofreadButton mode="fix" disabled={description.trim().length < 3 || description.length > 2000} loading={descFixing} onFix={() => { void handleFixDescription('fix'); }} />
+              <ProofreadButton mode="improve" disabled={description.trim().length < 3 || description.length > 2000} loading={descFixing} onFix={() => { void handleFixDescription('improve'); }} />
               {descPreFix !== null && (
                 <button
                   type="button"

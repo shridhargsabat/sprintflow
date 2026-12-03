@@ -82,18 +82,18 @@ export function TaskTimeLog({ taskId, canLog }: TaskTimeLogProps) {
     }
   };
 
-  const handleFix = async (): Promise<void> => {
+  const handleFix = async (mode: 'fix' | 'improve'): Promise<void> => {
     if (note.trim().length < 3 || fixing) return;
     setFixing(true);
     setFixError(null);
     try {
-      const { corrected } = await api.proofreadText(note);
+      const { corrected } = await api.proofreadText(note, mode);
       if (corrected !== note) {
         setPreFix(note);
         setNote(corrected);
       }
     } catch {
-      setFixError("Couldn't check spelling — try again.");
+      setFixError(mode === 'fix' ? "Couldn't check spelling — try again." : "Couldn't improve the text — try again.");
     } finally {
       setFixing(false);
     }
@@ -194,7 +194,8 @@ export function TaskTimeLog({ taskId, canLog }: TaskTimeLogProps) {
             >
               {saving ? 'Logging…' : 'Log time'}
             </button>
-            <ProofreadButton disabled={note.trim().length < 3 || note.length > 2000} loading={fixing} onFix={() => { void handleFix(); }} />
+            <ProofreadButton mode="fix" disabled={note.trim().length < 3 || note.length > 2000} loading={fixing} onFix={() => { void handleFix('fix'); }} />
+            <ProofreadButton mode="improve" disabled={note.trim().length < 3 || note.length > 2000} loading={fixing} onFix={() => { void handleFix('improve'); }} />
             {preFix !== null && (
               <button
                 type="button"

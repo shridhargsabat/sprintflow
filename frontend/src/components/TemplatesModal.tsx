@@ -161,18 +161,18 @@ export function TemplatesModal({ onClose, onChanged }: { onClose: () => void; on
     if (target) handleDelete(target);
   };
 
-  const handleFixDescription = async (): Promise<void> => {
+  const handleFixDescription = async (mode: 'fix' | 'improve'): Promise<void> => {
     if (form.description.trim().length < 3 || descFixing) return;
     setDescFixing(true);
     setDescFixError(null);
     try {
-      const { corrected } = await api.proofreadText(form.description);
+      const { corrected } = await api.proofreadText(form.description, mode);
       if (corrected !== form.description) {
         setDescPreFix(form.description);
         set({ description: corrected });
       }
     } catch {
-      setDescFixError("Couldn't check spelling — try again.");
+      setDescFixError(mode === 'fix' ? "Couldn't check spelling — try again." : "Couldn't improve the text — try again.");
     } finally {
       setDescFixing(false);
     }
@@ -184,18 +184,18 @@ export function TemplatesModal({ onClose, onChanged }: { onClose: () => void; on
     setDescPreFix(null);
   };
 
-  const handleFixChecklist = async (): Promise<void> => {
+  const handleFixChecklist = async (mode: 'fix' | 'improve'): Promise<void> => {
     if (form.checklist.trim().length < 3 || checkFixing) return;
     setCheckFixing(true);
     setCheckFixError(null);
     try {
-      const { corrected } = await api.proofreadText(form.checklist);
+      const { corrected } = await api.proofreadText(form.checklist, mode);
       if (corrected !== form.checklist) {
         setCheckPreFix(form.checklist);
         set({ checklist: corrected });
       }
     } catch {
-      setCheckFixError("Couldn't check spelling — try again.");
+      setCheckFixError(mode === 'fix' ? "Couldn't check spelling — try again." : "Couldn't improve the text — try again.");
     } finally {
       setCheckFixing(false);
     }
@@ -290,7 +290,8 @@ export function TemplatesModal({ onClose, onChanged }: { onClose: () => void; on
                 <p role="alert" data-testid="proofread-error" className="mt-1 text-sm text-rose-600 dark:text-rose-400">{descFixError}</p>
               )}
               <div className="mt-1.5 flex items-center gap-2 flex-wrap justify-end">
-                <ProofreadButton disabled={form.description.trim().length < 3 || form.description.length > 2000} loading={descFixing} onFix={() => { void handleFixDescription(); }} />
+                <ProofreadButton mode="fix" disabled={form.description.trim().length < 3 || form.description.length > 2000} loading={descFixing} onFix={() => { void handleFixDescription('fix'); }} />
+                <ProofreadButton mode="improve" disabled={form.description.trim().length < 3 || form.description.length > 2000} loading={descFixing} onFix={() => { void handleFixDescription('improve'); }} />
                 {descPreFix !== null && (
                   <button
                     type="button"
@@ -327,7 +328,8 @@ export function TemplatesModal({ onClose, onChanged }: { onClose: () => void; on
                 <p role="alert" data-testid="proofread-error" className="mt-1 text-sm text-rose-600 dark:text-rose-400">{checkFixError}</p>
               )}
               <div className="mt-1.5 flex items-center gap-2 flex-wrap justify-end">
-                <ProofreadButton disabled={form.checklist.trim().length < 3 || form.checklist.length > 2000} loading={checkFixing} onFix={() => { void handleFixChecklist(); }} />
+                <ProofreadButton mode="fix" disabled={form.checklist.trim().length < 3 || form.checklist.length > 2000} loading={checkFixing} onFix={() => { void handleFixChecklist('fix'); }} />
+                <ProofreadButton mode="improve" disabled={form.checklist.trim().length < 3 || form.checklist.length > 2000} loading={checkFixing} onFix={() => { void handleFixChecklist('improve'); }} />
                 {checkPreFix !== null && (
                   <button
                     type="button"

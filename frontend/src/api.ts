@@ -288,8 +288,8 @@ export const api = {
     request<TaskComment[]>(`/tasks/${encodeURIComponent(id)}/comments`),
   postTaskComment: (id: string, body: string): Promise<TaskComment> =>
     request<TaskComment>(`/tasks/${encodeURIComponent(id)}/comments`, { method: 'POST', body: JSON.stringify({ body }) }),
-  proofreadText: (text: string): Promise<{ corrected: string }> =>
-    request<{ corrected: string }>('/assist/proofread', { method: 'POST', body: JSON.stringify({ text }) }),
+  proofreadText: (text: string, mode: 'fix' | 'improve' = 'fix'): Promise<{ corrected: string }> =>
+    request<{ corrected: string }>('/assist/proofread', { method: 'POST', body: JSON.stringify({ text, mode }) }),
   getTaskTime: (id: string): Promise<TimeEntry[]> =>
     request<TimeEntry[]>(`/tasks/${encodeURIComponent(id)}/time`),
   logTaskTime: (id: string, minutes: number, note: string): Promise<TimeEntry> =>
