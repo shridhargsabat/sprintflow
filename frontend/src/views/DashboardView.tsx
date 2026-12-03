@@ -63,7 +63,7 @@ function DashboardChartsSkeleton() {
         <div className="h-4 w-32 rounded-full bg-slate-400/20 animate-pulse mb-3" />
         <div className="h-48 w-full rounded-2xl bg-slate-400/15 animate-pulse mt-2" />
       </div>
-      <div aria-hidden="true" className={`md:col-span-6 lg:col-span-12 rounded-[32px] p-5 min-h-[320px] ${GLASS_PANEL}`}>
+      <div aria-hidden="true" className={`md:col-span-6 lg:col-span-7 lg:col-start-6 lg:row-start-2 max-lg:order-3 rounded-[32px] p-5 min-h-[320px] ${GLASS_PANEL}`}>
         <div className="h-4 w-36 rounded-full bg-slate-400/20 animate-pulse mb-3" />
         <div className="h-56 w-full rounded-2xl bg-slate-400/15 animate-pulse mt-2" />
       </div>
@@ -169,11 +169,12 @@ export default function DashboardView({
       // D-H3: hero title is the live sprint name — no position-keyed fiction.
       // D-M5: sub-copy branches on status first so a second-listed active
       // sprint never reads "Starts in N working days".
+      const dayWord = (n: number): string => (n === 1 ? 'working day' : 'working days');
       const sub = matched.status === 'closed'
         ? 'Sprint closed'
         : matched.status === 'planned'
-          ? `Starts in ${daysUntilStart} working days`
-          : `${daysLeft} working days remaining`;
+          ? `Starts in ${daysUntilStart} ${dayWord(daysUntilStart)}`
+          : `${daysLeft} ${dayWord(daysLeft)} remaining`;
       return { badge, dates, title: matched.name, sub };
     }
     // Dead-code sweep (HG batch 3): the stale hardcoded 'Sprint 14/15'
@@ -220,7 +221,7 @@ export default function DashboardView({
 
   return (
     <div className="grid grid-cols-1 md:grid-cols-6 lg:grid-cols-12 gap-5">
-      <div className="lg-enter lg-delay-1 lg-card-hover lg-sheen md:col-span-6 lg:col-span-5 rounded-[32px] p-6 relative overflow-hidden flex flex-col justify-between bg-gradient-to-br from-[#0a84ff]/85 via-[#4f46e5]/80 to-[#7c3aed]/80 dark:from-[#0a84ff]/45 dark:via-[#4f46e5]/45 dark:to-[#6d28d9]/45 backdrop-blur-2xl backdrop-saturate-150 border border-white/45 dark:border-white/20 text-white shadow-[0_20px_50px_-15px_rgba(37,99,235,0.45),inset_0_1px_1px_rgba(255,255,255,0.65)]">
+      <div className="lg-enter lg-delay-1 lg-card-hover lg-sheen md:col-span-6 lg:col-span-5 max-lg:order-1 rounded-[32px] p-6 relative overflow-hidden flex flex-col justify-between bg-gradient-to-br from-[#0a84ff]/85 via-[#4f46e5]/80 to-[#7c3aed]/80 dark:from-[#0a84ff]/45 dark:via-[#4f46e5]/45 dark:to-[#6d28d9]/45 backdrop-blur-2xl backdrop-saturate-150 border border-white/45 dark:border-white/20 text-white shadow-[0_20px_50px_-15px_rgba(37,99,235,0.45),inset_0_1px_1px_rgba(255,255,255,0.65)]">
         <div className="relative z-10">
           <div className="flex items-center justify-between gap-2 mb-3.5">
             <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-semibold bg-white/20 backdrop-blur-md border border-white/35 min-w-0 max-w-full truncate">
@@ -299,11 +300,11 @@ export default function DashboardView({
         />
       </Suspense>
 
-      <div className="lg-enter lg-delay-3 md:col-span-6 lg:col-span-12">
+      <div className="lg-enter lg-delay-3 md:col-span-6 lg:col-span-5 lg:col-start-1 lg:row-start-2 max-lg:order-2">
         <DueDigest tasks={tasks} scopeLabel={sprintHeader.badge} team={team} onOpenDetails={onOpenDetails} />
       </div>
 
-      <div className={`lg-enter lg-delay-4 lg-card-hover md:col-span-6 lg:col-span-7 rounded-[32px] p-5 flex flex-col ${GLASS_PANEL}`}>
+      <div className={`lg-enter lg-delay-4 lg-card-hover md:col-span-6 lg:col-span-7 max-lg:order-4 rounded-[32px] p-5 flex flex-col ${GLASS_PANEL}`}>
         <div className="flex items-center justify-between gap-2 mb-4">
           <div className="min-w-0">
             <h3 className="text-sm font-semibold tracking-tight">Who Is Doing What</h3>
@@ -315,7 +316,7 @@ export default function DashboardView({
             </button>
           </GlassTooltip>
         </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 flex-1">
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3 flex-1 max-h-[320px] overflow-y-auto scroll-slim pr-1">
           {team.map(member => {
             const mTasks = tasks.filter(t => (t.assignees ?? []).some(a => a.type === 'member' && String(a.id) === member.id));
             const active = mTasks.filter(t => t.status === 'in_progress' || t.status === 'in_review');
@@ -379,7 +380,7 @@ export default function DashboardView({
         </div>
       </div>
 
-      <div className={`lg-enter lg-delay-5 lg-card-hover md:col-span-6 lg:col-span-5 rounded-[32px] p-5 flex flex-col ${GLASS_PANEL}`}>
+      <div className={`lg-enter lg-delay-5 lg-card-hover md:col-span-6 lg:col-span-5 max-lg:order-4 rounded-[32px] p-5 flex flex-col ${GLASS_PANEL}`}>
         <div className="flex items-center justify-between gap-2 mb-4">
           <div>
             <h3 className="text-sm font-semibold tracking-tight">Ongoing Tasks</h3>
@@ -425,7 +426,7 @@ export default function DashboardView({
         </div>
       </div>
 
-      <div className={`lg-enter lg-delay-6 lg-card-hover md:col-span-3 lg:col-span-6 rounded-[32px] p-5 flex flex-col ${GLASS_PANEL}`}>
+      <div className={`lg-enter lg-delay-6 lg-card-hover md:col-span-3 lg:col-span-6 max-lg:order-4 rounded-[32px] p-5 flex flex-col ${GLASS_PANEL}`}>
         <div className="flex items-center justify-between gap-2 mb-4">
           <div>
             <h3 className="text-sm font-semibold tracking-tight">Delivery Schedule (When)</h3>
@@ -468,7 +469,7 @@ export default function DashboardView({
         </div>
       </div>
 
-      <div className={`lg-enter lg-delay-6 lg-card-hover md:col-span-3 lg:col-span-6 rounded-[32px] p-5 flex flex-col ${GLASS_PANEL}`}>
+      <div className={`lg-enter lg-delay-6 lg-card-hover md:col-span-3 lg:col-span-6 max-lg:order-4 rounded-[32px] p-5 flex flex-col ${GLASS_PANEL}`}>
         <div className="flex items-center justify-between gap-2 mb-4">
           <div className="min-w-0">
             <h3 className="text-sm font-semibold tracking-tight">Priority Backlog</h3>

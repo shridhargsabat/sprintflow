@@ -88,7 +88,7 @@ export function CumulativeFlowChart({ sprintId, darkMode }: CumulativeFlowChartP
   }, [flow, visibleDays, clippedFuture]);
 
   return (
-    <div className={`lg-enter lg-delay-3 lg-card-hover md:col-span-6 lg:col-span-12 rounded-[32px] p-5 flex flex-col ${GLASS_PANEL}`}>
+    <div className={`lg-enter lg-delay-3 lg-card-hover md:col-span-6 lg:col-span-7 lg:col-start-6 lg:row-start-2 max-lg:order-3 rounded-[32px] p-5 flex flex-col ${GLASS_PANEL}`}>
       <div className="flex items-center justify-between gap-2 mb-2">
         <div>
           <h3 className="text-sm font-semibold tracking-tight">Cumulative Flow</h3>
