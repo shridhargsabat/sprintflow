@@ -8,6 +8,7 @@ import ConfirmDialog from './ConfirmDialog';
 import Dropdown from './Dropdown';
 import { Modal, MODAL_HEADER_CLASS } from './Modal';
 import { ErrorBanner } from './ErrorBanner';
+import { ProofreadButton } from './ProofreadButton';
 import { usePermissions } from '../auth/usePermissions';
 import type { TaskPriority } from '../types';
 
@@ -75,6 +76,20 @@ export function TemplatesModal({ onClose, onChanged }: { onClose: () => void; on
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
+  // Proofread state (TaskComments pattern): description and checklist are independent.
+  const [descFixing, setDescFixing] = useState<boolean>(false);
+  const [descPreFix, setDescPreFix] = useState<string | null>(null);
+  const [descFixError, setDescFixError] = useState<string | null>(null);
+  const [checkFixing, setCheckFixing] = useState<boolean>(false);
+  const [checkPreFix, setCheckPreFix] = useState<string | null>(null);
+  const [checkFixError, setCheckFixError] = useState<string | null>(null);
+
+  const clearFixState = (): void => {
+    setDescPreFix(null);
+    setDescFixError(null);
+    setCheckPreFix(null);
+    setCheckFixError(null);
+  };
 
   const set = (patch: Partial<FormState>): void => setForm(prev => ({ ...prev, ...patch }));
 
@@ -108,6 +123,7 @@ export function TemplatesModal({ onClose, onChanged }: { onClose: () => void; on
           : prev.map(x => (x.id === editingId ? saved : x)));
         setForm(EMPTY_FORM);
         setEditingId(null);
+        clearFixState();
         onChanged?.();
       })
       .catch(err => setError(err instanceof Error ? err.message : 'Failed to save template'))
@@ -118,12 +134,14 @@ export function TemplatesModal({ onClose, onChanged }: { onClose: () => void; on
     setEditingId(t.id);
     setForm(formFromTemplate(t));
     setError(null);
+    clearFixState();
   };
 
   const cancelEdit = (): void => {
     setEditingId(null);
     setForm(EMPTY_FORM);
     setError(null);
+    clearFixState();
   };
 
   const handleDelete = (t: TaskTemplate): void => {
@@ -141,6 +159,52 @@ export function TemplatesModal({ onClose, onChanged }: { onClose: () => void; on
     const target = pendingDelete;
     setPendingDelete(null);
     if (target) handleDelete(target);
+  };
+
+  const handleFixDescription = async (): Promise<void> => {
+    if (form.description.trim().length < 3 || descFixing) return;
+    setDescFixing(true);
+    setDescFixError(null);
+    try {
+      const { corrected } = await api.proofreadText(form.description);
+      if (corrected !== form.description) {
+        setDescPreFix(form.description);
+        set({ description: corrected });
+      }
+    } catch {
+      setDescFixError("Couldn't check spelling — try again.");
+    } finally {
+      setDescFixing(false);
+    }
+  };
+
+  const handleUndoDescriptionFix = (): void => {
+    if (descPreFix === null) return;
+    set({ description: descPreFix });
+    setDescPreFix(null);
+  };
+
+  const handleFixChecklist = async (): Promise<void> => {
+    if (form.checklist.trim().length < 3 || checkFixing) return;
+    setCheckFixing(true);
+    setCheckFixError(null);
+    try {
+      const { corrected } = await api.proofreadText(form.checklist);
+      if (corrected !== form.checklist) {
+        setCheckPreFix(form.checklist);
+        set({ checklist: corrected });
+      }
+    } catch {
+      setCheckFixError("Couldn't check spelling — try again.");
+    } finally {
+      setCheckFixing(false);
+    }
+  };
+
+  const handleUndoChecklistFix = (): void => {
+    if (checkPreFix === null) return;
+    set({ checklist: checkPreFix });
+    setCheckPreFix(null);
   };
 
   return (
@@ -220,7 +284,25 @@ export function TemplatesModal({ onClose, onChanged }: { onClose: () => void; on
               <input type="text" required value={form.name} onChange={e => set({ name: e.target.value })} placeholder="Template name *" aria-label="Template name" className={`w-full ${FIELD}`} />
               <input type="text" value={form.title_prefix} onChange={e => set({ title_prefix: e.target.value })} placeholder="Title prefix, e.g. [Bug]" aria-label="Title prefix" className={`w-full ${FIELD}`} />
             </div>
-            <textarea rows={2} value={form.description} onChange={e => set({ description: e.target.value })} placeholder="Default description…" aria-label="Default description" className={`w-full ${FIELD}`} />
+            <div data-testid="proofread-field-template-description">
+              <textarea rows={2} value={form.description} onChange={e => set({ description: e.target.value })} placeholder="Default description…" aria-label="Default description" className={`w-full ${FIELD}`} />
+              {descFixError && (
+                <p role="alert" data-testid="proofread-error" className="mt-1 text-sm text-rose-600 dark:text-rose-400">{descFixError}</p>
+              )}
+              <div className="mt-1.5 flex items-center gap-2 flex-wrap justify-end">
+                <ProofreadButton disabled={form.description.trim().length < 3 || form.description.length > 2000} loading={descFixing} onFix={() => { void handleFixDescription(); }} />
+                {descPreFix !== null && (
+                  <button
+                    type="button"
+                    onClick={handleUndoDescriptionFix}
+                    data-testid="proofread-undo"
+                    className="text-xs font-medium text-blue-600 dark:text-blue-400 hover:underline px-1 py-2 pointer-coarse:min-h-[44px]"
+                  >
+                    Undo
+                  </button>
+                )}
+              </div>
+            </div>
             <div className="grid grid-cols-2 gap-2">
               <div>
                 <label id="template-priority-label" htmlFor="template-priority" className="block text-[11px] font-semibold mb-1">Priority</label>
@@ -239,7 +321,25 @@ export function TemplatesModal({ onClose, onChanged }: { onClose: () => void; on
               </div>
             </div>
             <input type="text" value={form.tags} onChange={e => set({ tags: e.target.value })} placeholder="Tags, comma-separated (must match master list)" aria-label="Template tags" className={`w-full ${FIELD}`} />
-            <textarea rows={2} value={form.checklist} onChange={e => set({ checklist: e.target.value })} placeholder="Checklist, one item per line" aria-label="Template checklist" className={`w-full ${FIELD}`} />
+            <div data-testid="proofread-field-template-checklist">
+              <textarea rows={2} value={form.checklist} onChange={e => set({ checklist: e.target.value })} placeholder="Checklist, one item per line" aria-label="Template checklist" className={`w-full ${FIELD}`} />
+              {checkFixError && (
+                <p role="alert" data-testid="proofread-error" className="mt-1 text-sm text-rose-600 dark:text-rose-400">{checkFixError}</p>
+              )}
+              <div className="mt-1.5 flex items-center gap-2 flex-wrap justify-end">
+                <ProofreadButton disabled={form.checklist.trim().length < 3 || form.checklist.length > 2000} loading={checkFixing} onFix={() => { void handleFixChecklist(); }} />
+                {checkPreFix !== null && (
+                  <button
+                    type="button"
+                    onClick={handleUndoChecklistFix}
+                    data-testid="proofread-undo"
+                    className="text-xs font-medium text-blue-600 dark:text-blue-400 hover:underline px-1 py-2 pointer-coarse:min-h-[44px]"
+                  >
+                    Undo
+                  </button>
+                )}
+              </div>
+            </div>
             <div className="flex items-center justify-end gap-2">
               {editingId !== null && (
                 <button type="button" onClick={cancelEdit} disabled={saving} className={`px-4 py-2 rounded-full text-xs font-semibold pointer-coarse:min-h-[44px] ${GLASS_PILL}`}>Cancel</button>
