@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 import sqlite3
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
@@ -111,6 +112,8 @@ def create_user(email: str, name: str, password: str, role: str) -> Dict[str, An
     # L15: blank email/name must 400 (routers map ValueError), never persist.
     if not email.strip():
         raise ValueError("Email must not be blank")
+    if not re.match(r'^[^\s@]+@[^\s@]+\.[^\s@]+$', email.strip()):
+        raise ValueError("Enter a valid email address")
     if not name.strip():
         raise ValueError("Name must not be blank")
     with db.get_conn() as conn:
