@@ -217,6 +217,12 @@ export function TaskModal({ task, defaultStatus, defaultSprint, sprints, team, p
     const tpl = templates.find(t => String(t.id) === idStr);
     if (!tpl) return;
     // Fill the form only — the user still reviews and submits explicitly.
+    // Programmatic fill bypasses the onChange handlers, so clear stale
+    // proofread Undo state + error banners explicitly.
+    setTitlePreFix(null);
+    setTitleFixError(null);
+    setDescPreFix(null);
+    setDescFixError(null);
     setTitle(tpl.title_prefix);
     setDescription(tpl.description);
     setPoints(Number(tpl.points) || defaultPointsFor(scale));
