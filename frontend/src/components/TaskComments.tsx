@@ -4,6 +4,7 @@ import { api } from '../api';
 import { GLASS_PILL } from '../constants';
 import { formatRelativeTime } from '../utils/format';
 import type { TaskComment } from '../types';
+import { ProofreadButton } from './ProofreadButton';
 
 interface TaskCommentsProps {
   taskId: string;
@@ -16,6 +17,9 @@ export function TaskComments({ taskId, canPost }: TaskCommentsProps) {
   const [draft, setDraft] = useState<string>('');
   const [postError, setPostError] = useState<string | null>(null);
   const [posting, setPosting] = useState<boolean>(false);
+  const [fixing, setFixing] = useState<boolean>(false);
+  const [preFix, setPreFix] = useState<string | null>(null);
+  const [fixError, setFixError] = useState<string | null>(null);
 
   const load = useCallback(async (cancelled: { current: boolean }): Promise<void> => {
     try {
@@ -35,6 +39,8 @@ export function TaskComments({ taskId, canPost }: TaskCommentsProps) {
     setLoadError(null);
     setDraft('');
     setPostError(null);
+    setPreFix(null);
+    setFixError(null);
     void load(cancelled);
     return () => { cancelled.current = true; };
   }, [load, taskId]);
@@ -51,12 +57,37 @@ export function TaskComments({ taskId, canPost }: TaskCommentsProps) {
     try {
       await api.postTaskComment(taskId, body);
       setDraft('');
+      setPreFix(null);
+      setFixError(null);
       await load({ current: false });
     } catch (e) {
       setPostError(e instanceof Error ? e.message : 'Failed to post comment');
     } finally {
       setPosting(false);
     }
+  };
+
+  const handleFix = async (): Promise<void> => {
+    if (draft.trim().length < 3 || fixing) return;
+    setFixing(true);
+    setFixError(null);
+    try {
+      const { corrected } = await api.proofreadText(draft);
+      if (corrected !== draft) {
+        setPreFix(draft);
+        setDraft(corrected);
+      }
+    } catch {
+      setFixError("Couldn't check spelling — try again.");
+    } finally {
+      setFixing(false);
+    }
+  };
+
+  const handleUndoFix = (): void => {
+    if (preFix === null) return;
+    setDraft(preFix);
+    setPreFix(null);
   };
 
   return (
@@ -104,15 +135,31 @@ export function TaskComments({ taskId, canPost }: TaskCommentsProps) {
           {postError && (
             <p role="alert" data-testid="comment-error" className="text-sm text-rose-600 dark:text-rose-400">{postError}</p>
           )}
-          <button
-            type="button"
-            onClick={() => { void handlePost(); }}
-            disabled={posting}
-            data-testid="comment-post"
-            className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-semibold pointer-coarse:min-h-[44px] disabled:opacity-50 ${GLASS_PILL}`}
-          >
-            {posting ? 'Posting…' : 'Post'}
-          </button>
+          {fixError && (
+            <p role="alert" data-testid="proofread-error" className="text-sm text-rose-600 dark:text-rose-400">{fixError}</p>
+          )}
+          <div className="flex items-center gap-2 flex-wrap">
+            <button
+              type="button"
+              onClick={() => { void handlePost(); }}
+              disabled={posting}
+              data-testid="comment-post"
+              className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-semibold pointer-coarse:min-h-[44px] disabled:opacity-50 ${GLASS_PILL}`}
+            >
+              {posting ? 'Posting…' : 'Post'}
+            </button>
+            <ProofreadButton disabled={draft.trim().length < 3 || draft.length > 2000} loading={fixing} onFix={() => { void handleFix(); }} />
+            {preFix !== null && (
+              <button
+                type="button"
+                onClick={handleUndoFix}
+                data-testid="proofread-undo"
+                className="text-xs font-medium text-blue-600 dark:text-blue-400 hover:underline px-1 py-2 pointer-coarse:min-h-[44px]"
+              >
+                Undo
+              </button>
+            )}
+          </div>
         </div>
       )}
     </div>
