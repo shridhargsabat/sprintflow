@@ -8,6 +8,9 @@ import { GLASS_PANEL, GLASS_PILL, PRIORITY_META, STATUS_COLUMNS } from '../const
 import { getDueMeta } from '../utils/format';
 import { getToken, parseErrorMessage } from '../api';
 import { resolveSprintName } from '../utils/sprint';
+import { canPullTaskToActive, getActiveSprint } from '../utils/pullToActive';
+import ConfirmDialog from '../components/ConfirmDialog';
+import { usePermissions } from '../auth/usePermissions';
 import { dropPositionFromEvent, rankNeighbors, rankSort, type DropPosition } from '../utils/rank';
 
 // P2 bulk ops (local to this view — BoardApp/api.ts untouched per conflict
@@ -48,12 +51,14 @@ interface BacklogViewProps {
   onOpenDetails: (task: Task) => void;
   onMoveTaskStatus: (taskId: string, status: TaskStatus) => void;
   onPromoteTask: (taskId: string) => void;
+  onMoveTaskSprint: (taskId: string, targetSprintId: string) => void;
+  onMoveTasksSprint: (taskIds: string[], targetSprintId: string) => void;
   onReorderTask: (taskId: string, beforeId: string | null, afterId: string | null) => void;
   /** Refresh tasks slice after a bulk apply (BoardApp wires refreshTasks). */
   onBulkApplied?: () => void;
 }
 
-export default function BacklogView({ tasks, team, sprints, onOpenTask, onOpenDetails, onMoveTaskStatus, onPromoteTask, onReorderTask, onBulkApplied }: BacklogViewProps) {
+export default function BacklogView({ tasks, team, sprints, onOpenTask, onOpenDetails, onMoveTaskStatus, onPromoteTask, onMoveTaskSprint, onMoveTasksSprint, onReorderTask, onBulkApplied }: BacklogViewProps) {
   const [backlogSort, setBacklogSort] = useState<string>('manual');
   const [draggedTaskId, setDraggedTaskId] = useState<string | null>(null);
   const [dropTarget, setDropTarget] = useState<{ rowId: string; pos: DropPosition } | null>(null);
@@ -67,6 +72,24 @@ export default function BacklogView({ tasks, team, sprints, onOpenTask, onOpenDe
   const [bulkMember, setBulkMember] = useState<string>('');
   const [bulkBusy, setBulkBusy] = useState<boolean>(false);
   const [bulkError, setBulkError] = useState<string | null>(null);
+
+  const { can } = usePermissions();
+  const canEdit = can('tasks.edit');
+  const activeSprint = getActiveSprint(sprints);
+  const [confirmBulkPull, setConfirmBulkPull] = useState<boolean>(false);
+
+  const pullable = useMemo(
+    () => (activeSprint ? tasks.filter(t => canPullTaskToActive(t, sprints)) : []),
+    [tasks, sprints, activeSprint],
+  );
+
+  // No busy state: matches the existing 'Pull to Sprint' button (fire-and-toast).
+  // The parent useBoard handler toasts success/failure and the row re-renders
+  // on local apply, so the button disappears from moved rows by itself.
+  const pullOne = (id: string): void => {
+    if (!activeSprint) return;
+    onMoveTaskSprint(id, activeSprint.id);
+  };
 
   const visibleIds = tasks.map(t => t.id);
   const allVisibleSelected = visibleIds.length > 0 && visibleIds.every(id => selected.has(id));
@@ -168,6 +191,20 @@ export default function BacklogView({ tasks, team, sprints, onOpenTask, onOpenDe
           <p className="text-xs text-slate-600 dark:text-slate-400">Management overview of who owns what, when it is due, priority, and sprint status{manualMode ? ' — drag rows to reorder, order persists' : ''}</p>
         </div>
         <div className="flex items-center gap-2">
+          {activeSprint !== null && pullable.length > 0 && (
+            <GlassTooltip label={canEdit ? `Move ${pullable.length} overdue unfinished ${pullable.length === 1 ? 'task' : 'tasks'} to ${activeSprint.name}` : 'Requires editor role'}>
+              <button
+                type="button"
+                data-testid="pull-overdue-bulk"
+                onClick={() => setConfirmBulkPull(true)}
+                disabled={!canEdit}
+                title={canEdit ? `Move ${pullable.length} overdue unfinished ${pullable.length === 1 ? 'task' : 'tasks'} to ${activeSprint.name}` : 'Requires editor role'}
+                className="px-3.5 py-1.5 rounded-full text-xs font-semibold bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
+              >
+                Pull {pullable.length} overdue → {activeSprint.name}
+              </button>
+            </GlassTooltip>
+          )}
           <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-600 dark:text-slate-400 cursor-pointer select-none">
             <input
               type="checkbox"
@@ -300,6 +337,20 @@ export default function BacklogView({ tasks, team, sprints, onOpenTask, onOpenDe
                             </button>
                           </GlassTooltip>
                         )}
+                        {activeSprint !== null && canPullTaskToActive(t, sprints) && (
+                          <GlassTooltip label={canEdit ? `Move to ${activeSprint.name} (active sprint)` : 'Requires editor role'}>
+                            <button
+                              type="button"
+                              data-testid={`pull-active-${t.id}`}
+                              onClick={() => pullOne(t.id)}
+                              disabled={!canEdit}
+                              title={canEdit ? `Move to ${activeSprint.name} (active sprint)` : 'Requires editor role'}
+                              className="px-3 py-1 rounded-full text-[11px] font-semibold bg-blue-500/15 text-blue-700 dark:text-blue-300 border border-blue-400/30 disabled:opacity-50 disabled:cursor-not-allowed max-w-36 truncate"
+                            >
+                              Pull to {activeSprint.name}
+                            </button>
+                          </GlassTooltip>
+                        )}
                         <GlassTooltip label="Edit this task">
                           <button type="button" onClick={() => onOpenTask(t, t.status)} className={`px-3 py-1 rounded-full text-[11px] font-semibold ${GLASS_PILL}`}>
                             Edit
@@ -390,6 +441,20 @@ export default function BacklogView({ tasks, team, sprints, onOpenTask, onOpenDe
                     <GlassTooltip label="Pull into sprint" className="inline-flex flex-1">
                       <button type="button" onClick={() => onPromoteTask(t.id)} className="w-full min-h-[44px] inline-flex items-center justify-center px-4 rounded-full text-xs font-semibold bg-blue-500/15 text-blue-700 dark:text-blue-300 border border-blue-400/30">
                         Pull to Sprint
+                      </button>
+                    </GlassTooltip>
+                  )}
+                  {activeSprint !== null && canPullTaskToActive(t, sprints) && (
+                    <GlassTooltip label={canEdit ? `Move to ${activeSprint.name} (active sprint)` : 'Requires editor role'} className="inline-flex flex-1">
+                      <button
+                        type="button"
+                        data-testid={`pull-active-m-${t.id}`}
+                        onClick={() => pullOne(t.id)}
+                        disabled={!canEdit}
+                        title={canEdit ? `Move to ${activeSprint.name} (active sprint)` : 'Requires editor role'}
+                        className="w-full min-h-[44px] inline-flex items-center justify-center px-4 rounded-full text-xs font-semibold bg-blue-500/15 text-blue-700 dark:text-blue-300 border border-blue-400/30 disabled:opacity-50 disabled:cursor-not-allowed"
+                      >
+                        Pull to {activeSprint.name}
                       </button>
                     </GlassTooltip>
                   )}
@@ -515,6 +580,21 @@ export default function BacklogView({ tasks, team, sprints, onOpenTask, onOpenDe
           )}
         </div>
       )}
+      <ConfirmDialog
+        open={confirmBulkPull}
+        title={activeSprint ? `Pull ${pullable.length} overdue into ${activeSprint.name}?` : 'Pull overdue?'}
+        message={
+          activeSprint
+            ? `Move ${pullable.length} overdue ${pullable.length === 1 ? 'task' : 'tasks'} (In Progress / In Review) into ${activeSprint.name}? Status, points, and assignees are preserved.`
+            : ''
+        }
+        confirmLabel="Pull tasks"
+        onConfirm={() => {
+          if (activeSprint) onMoveTasksSprint(pullable.map(t => t.id), activeSprint.id);
+          setConfirmBulkPull(false);
+        }}
+        onCancel={() => setConfirmBulkPull(false)}
+      />
     </div>
   );
 }
