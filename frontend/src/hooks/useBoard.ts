@@ -109,6 +109,8 @@ export interface UseBoard {
   updatePointsScale: (scale: number[]) => Promise<void>;
   moveTaskStatus: (taskId: string, newStatus: TaskStatus) => Promise<void>;
   promoteTask: (taskId: string) => Promise<void>;
+  moveTaskSprint: (taskId: string, targetSprintId: string) => Promise<void>;
+  moveTasksSprint: (taskIds: string[], targetSprintId: string) => Promise<void>;
   reorderTask: (taskId: string, beforeId: string | null, afterId: string | null) => Promise<void>;
   saveTask: (formValues: TaskFormValues) => Promise<void>;
   deleteTask: (taskId: string) => Promise<void>;
@@ -251,6 +253,41 @@ export function useBoard(deps: UseBoardDeps): UseBoard {
       showToast(`Pulled ${taskId} into ${resolveSprintName(sprints, updated.sprint)}`, 'success');
     } catch (e) {
       showToast(errorMessage(e, 'Failed to promote task'), 'error');
+    }
+  };
+
+  const moveTaskSprint = async (taskId: string, targetSprintId: string): Promise<void> => {
+    try {
+      const res = await api.moveTasksSprint([taskId], targetSprintId);
+      if (res.count === 0) {
+        showToast('Nothing to move', 'info');
+        return;
+      }
+      setTasks(prev => prev.map(t => (t.id === taskId ? { ...t, sprint: targetSprintId } : t)));
+      showToast(`Pulled ${taskId} into ${resolveSprintName(sprints, targetSprintId)}`, 'success');
+    } catch (e) {
+      showToast(errorMessage(e, 'Failed to move task'), 'error');
+    }
+  };
+
+  const moveTasksSprint = async (taskIds: string[], targetSprintId: string): Promise<void> => {
+    if (taskIds.length === 0) return;
+    if (taskIds.length > 100) {
+      showToast('Select at most 100 tasks per move', 'error');
+      return;
+    }
+    try {
+      const res = await api.moveTasksSprint(taskIds, targetSprintId);
+      if (res.count === 0) {
+        showToast('Nothing to move', 'info');
+        return;
+      }
+      const moved = new Set(res.applied_ids);
+      setTasks(prev => prev.map(t => (moved.has(t.id) ? { ...t, sprint: targetSprintId } : t)));
+      const targetName = resolveSprintName(sprints, targetSprintId);
+      showToast(`Pulled ${res.count} ${res.count === 1 ? 'task' : 'tasks'} into ${targetName}`, 'success');
+    } catch (e) {
+      showToast(errorMessage(e, 'Failed to move tasks'), 'error');
     }
   };
 
@@ -589,6 +626,8 @@ export function useBoard(deps: UseBoardDeps): UseBoard {
     updatePointsScale,
     moveTaskStatus,
     promoteTask,
+    moveTaskSprint,
+    moveTasksSprint,
     reorderTask,
     saveTask,
     deleteTask,

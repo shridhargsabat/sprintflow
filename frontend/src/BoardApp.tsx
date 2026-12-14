@@ -283,6 +283,14 @@ export default function BoardApp({
     void board.promoteTask(taskId);
   };
 
+  const moveTaskSprint = (taskId: string, targetSprintId: string): void => {
+    void board.moveTaskSprint(taskId, targetSprintId);
+  };
+
+  const moveTasksSprint = (taskIds: string[], targetSprintId: string): void => {
+    void board.moveTasksSprint(taskIds, targetSprintId);
+  };
+
   const reorderTask = (taskId: string, beforeId: string | null, afterId: string | null): void => {
     void board.reorderTask(taskId, beforeId, afterId);
   };
@@ -390,6 +398,8 @@ export default function BoardApp({
                   onOpenDetails={(task) => openDetails(task)}
                   onMoveTaskStatus={moveTask}
                   onPromoteTask={promoteTask}
+                  onMoveTaskSprint={moveTaskSprint}
+                  onMoveTasksSprint={moveTasksSprint}
                   onReorderTask={reorderTask}
                   onBulkApplied={() => void board.refreshTasks()}
                 />

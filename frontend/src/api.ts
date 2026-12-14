@@ -274,6 +274,8 @@ export const api = {
     request<Task>(`/tasks/${encodeURIComponent(id)}/status`, { method: 'PATCH', body: JSON.stringify({ status }) }),
   promoteTask: (id: string): Promise<Task> =>
     request<Task>(`/tasks/${encodeURIComponent(id)}/promote`, { method: 'POST' }),
+  moveTasksSprint: (taskIds: string[], sprint: string): Promise<{ applied_ids: string[]; count: number }> =>
+    request<{ applied_ids: string[]; count: number }>('/tasks/bulk', { method: 'POST', body: JSON.stringify({ task_ids: taskIds, op: 'move_sprint', sprint }) }),
   rankTask: (id: string, payload: RankTaskPayload): Promise<Task> =>
     request<Task>(`/tasks/${encodeURIComponent(id)}/rank`, { method: 'PATCH', body: JSON.stringify(payload) }),
   deleteTask: (id: string): Promise<{ deleted: string }> =>
