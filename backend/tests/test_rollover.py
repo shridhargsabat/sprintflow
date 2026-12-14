@@ -6,6 +6,8 @@ changing either sprint's lifecycle status (unlike close).
 """
 import pytest
 
+import sprint_calendar
+
 MISSING_ID = "Sprint 999"
 
 VIEWER = {
@@ -130,7 +132,7 @@ def test_rollover_does_not_change_sprint_statuses(client):
 
 def test_rollover_empty_source_returns_moved_zero(client):
     created = client.post(
-        "/api/sprints", json={"name": "Empty Sprint", "startDate": "2026-12-21"}
+        "/api/sprints", json={"name": "Empty Sprint", "startDate": sprint_calendar.future_start()}
     )
     assert created.status_code == 201
     empty_id = created.json()["id"]
@@ -145,7 +147,7 @@ def test_rollover_empty_source_returns_moved_zero(client):
 def test_rollover_all_done_source_returns_moved_zero(client):
     # Sprint 15 seed tasks are backlog; flip a scratch sprint to all-done.
     created = client.post(
-        "/api/sprints", json={"name": "Done Sprint", "startDate": "2026-12-21"}
+        "/api/sprints", json={"name": "Done Sprint", "startDate": sprint_calendar.future_start()}
     )
     assert created.status_code == 201
     sid = created.json()["id"]
@@ -225,7 +227,7 @@ def test_rollover_unauthenticated_401(anon_client):
 
 def test_rollover_to_closed_target_400_and_moves_nothing(client):
     resp = client.post(
-        "/api/sprints", json={"name": "Dead Sprint", "startDate": "2026-12-21"}
+        "/api/sprints", json={"name": "Dead Sprint", "startDate": sprint_calendar.future_start()}
     )
     assert resp.status_code == 201
     dead_id = resp.json()["id"]
