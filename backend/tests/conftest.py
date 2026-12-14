@@ -9,12 +9,18 @@
   exercise the API with full permissions.
 - Resets board state via POST /api/reset before every test, keeping tests
   independent and order-free. Reset preserves the users table.
+- Re-anchors the two seed sprints to calendars relative to today after every
+  reset (see tests/sprint_calendar.py): the seed data's fixed windows
+  date-converge to 'closed' once they end, which 400s every task created on a
+  seed sprint. Sprints are restored to their relative windows in place so the
+  legacy ids/names stay stable.
 
 Black-box contract: imports ONLY `app` from app.py plus stdlib / pytest /
 fastapi.testclient. No backend internals are touched (auth is performed
 over HTTP via /api/auth/login).
 """
 import os
+import sqlite3
 import sys
 import tempfile
 
@@ -30,9 +36,43 @@ import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
 from app import app  # noqa: E402
+import sprint_calendar  # noqa: E402  (tests dir is on sys.path under pytest)
 
 ADMIN_EMAIL = "admin@sprintflow.local"
 ADMIN_PASSWORD = "Admin123!"
+
+
+def _reanchor_seed_sprints() -> None:
+    """Restore the two seed sprints to calendars relative to today.
+
+    POST /api/reset re-seeds db.DEFAULT_SPRINTS' fixed windows, and the app
+    date-converges any window that already ended to 'closed'. Rewriting the
+    rows in place (same ids/names) gives every test a live sprint to create
+    tasks in regardless of the calendar date. Sprints cannot be re-opened
+    through the API (closed never resurrects), so this fixture-level setup
+    writes the rows directly, like an operator would seed a current sprint.
+    """
+    cal = sprint_calendar.windows()
+    conn = sqlite3.connect(_TEST_DB_PATH, timeout=10)
+    try:
+        # Single-active partial unique index: park both rows first, then set
+        # the one active window.
+        conn.execute("UPDATE sprints SET status = 'planned'")
+        for sprint_id, window in cal.items():
+            updated = conn.execute(
+                "UPDATE sprints SET start_date = ?, length_days = ?, status = ? "
+                "WHERE id = ?",
+                (
+                    window["startDate"],
+                    window["lengthDays"],
+                    window["status"],
+                    sprint_id,
+                ),
+            )
+            assert updated.rowcount == 1, f"seed sprint {sprint_id!r} missing"
+        conn.commit()
+    finally:
+        conn.close()
 
 
 @pytest.fixture(scope="session")
@@ -63,6 +103,7 @@ def _reset_state(client):
     """Restore seed state before every test so tests stay order-free."""
     resp = client.post("/api/reset")
     assert resp.status_code == 200
+    _reanchor_seed_sprints()
     yield
 
 
