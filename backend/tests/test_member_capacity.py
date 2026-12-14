@@ -15,6 +15,7 @@ import sqlite3
 import pytest
 
 import db as db_lib
+import sprint_calendar
 
 
 def _team_by_id(client):
@@ -81,7 +82,7 @@ def test_set_capacity_post_and_load_returns_it(client):
     assert _team_by_id(client)[member_id]["capacity_points"] == 21
 
     made = client.post(
-        "/api/sprints", json={"name": "Cap Load 1", "startDate": "2026-12-21"}
+        "/api/sprints", json={"name": "Cap Load 1", "startDate": sprint_calendar.future_start()}
     )
     assert made.status_code == 201
     sid = made.json()["id"]
@@ -101,7 +102,7 @@ def test_capacity_zero_surfaced_as_zero_not_null(client):
     assert created.json()["capacity_points"] == 0
 
     made = client.post(
-        "/api/sprints", json={"name": "Cap Load 0", "startDate": "2026-12-21"}
+        "/api/sprints", json={"name": "Cap Load 0", "startDate": sprint_calendar.future_start()}
     )
     assert made.status_code == 201
     sid = made.json()["id"]

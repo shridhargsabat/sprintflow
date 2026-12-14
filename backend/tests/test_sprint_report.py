@@ -7,6 +7,8 @@ remainingUnfinished (currently in this sprint, status != done).
 """
 from typing import Any, Dict
 
+import sprint_calendar
+
 MISSING_ID = "Sprint 999"
 
 # Seed Sprint 14: 11 tasks / 47 pts; done = DEV-109 (5) + DEV-110 (3) + DEV-111 (3).
@@ -154,7 +156,7 @@ def test_report_dedupe_move_out_then_back_in_both_lists(client):
 
 def test_report_empty_sprint_zeros(client):
     created = client.post(
-        "/api/sprints", json={"name": "Sprint 16", "startDate": "2026-12-21"}
+        "/api/sprints", json={"name": "Sprint 16", "startDate": sprint_calendar.future_start()}
     )
     assert created.status_code == 201
 

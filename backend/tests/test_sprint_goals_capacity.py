@@ -12,6 +12,7 @@ Backend contract:
 import sqlite3
 
 import db as db_lib
+import sprint_calendar
 
 GOAL = "Ship the SSO cutover with zero customer-facing downtime"
 LONG_280 = "g" * 280
@@ -120,7 +121,7 @@ def test_commitment_stats_seed_math(client):
 
 def test_load_math_two_members_controlled_sprint(client):
     created = client.post(
-        "/api/sprints", json={"name": "Goal Load 1", "startDate": "2026-12-21"}
+        "/api/sprints", json={"name": "Goal Load 1", "startDate": sprint_calendar.future_start()}
     )
     assert created.status_code == 201
     sid = created.json()["id"]
@@ -144,7 +145,7 @@ def test_load_math_two_members_controlled_sprint(client):
 
 def test_load_counts_done_tasks_and_user_assignees(client):
     created = client.post(
-        "/api/sprints", json={"name": "Goal Load 2", "startDate": "2026-12-21"}
+        "/api/sprints", json={"name": "Goal Load 2", "startDate": sprint_calendar.future_start()}
     )
     assert created.status_code == 201
     sid = created.json()["id"]
@@ -180,7 +181,7 @@ def test_load_counts_done_tasks_and_user_assignees(client):
 
 def test_load_empty_sprint_zeros(client):
     created = client.post(
-        "/api/sprints", json={"name": "Goal Load 3", "startDate": "2026-12-21"}
+        "/api/sprints", json={"name": "Goal Load 3", "startDate": sprint_calendar.future_start()}
     )
     assert created.status_code == 201
     report = _report(client, created.json()["id"])

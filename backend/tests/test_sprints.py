@@ -11,16 +11,32 @@ from datetime import date, timedelta
 import pytest
 
 import db as db_lib
+import sprint_calendar
 
 SPRINT_KEYS = {"id", "name", "startDate", "lengthDays", "endDate", "status", "goal"}
 MISSING_ID = "Sprint 999"
 
-SEED_SPRINTS = [
-    ("Sprint 14", "2026-11-23", 14),
-    ("Sprint 15", "2026-12-07", 14),
-]
 
-NEW_SPRINT = {"name": "Sprint 16", "startDate": "2026-12-21"}
+def _future_monday(days_ahead: int) -> str:
+    """A Monday at least `days_ahead` days from today (never a stale window)."""
+    start = date.today() + timedelta(days=days_ahead)
+    return (start - timedelta(days=start.weekday())).isoformat()
+
+
+def _past_monday(days_back: int) -> str:
+    """A Monday at least `days_back` days before today (already-ended window)."""
+    start = date.today() - timedelta(days=days_back)
+    return (start - timedelta(days=start.weekday())).isoformat()
+
+
+# Seed sprints are re-anchored to today by the conftest fixture layer
+# (tests/sprint_calendar.py): "Sprint 14" contains today (active) and
+# "Sprint 15" is the next window (planned). Never hardcode their calendar.
+SEED = sprint_calendar.windows()
+SEED14 = SEED[sprint_calendar.ACTIVE_SPRINT]
+SEED15 = SEED[sprint_calendar.UPCOMING_SPRINT]
+
+NEW_SPRINT = {"name": "Sprint 16", "startDate": _future_monday(28)}
 NEW_SPRINT_ID = "sprint-16"  # slug of the name
 
 VIEWER = {
@@ -28,19 +44,6 @@ VIEWER = {
     "name": "Sprint Viewer",
     "password": "Viewer123!",
 }
-
-
-def _expected_seed_statuses():
-    """Mirror of the DB data-migration rule for the two seed sprints."""
-    today = date.today().isoformat()
-    container = None
-    for sid, start, length in SEED_SPRINTS:
-        end = (date.fromisoformat(start) + timedelta(days=length - 1)).isoformat()
-        if start <= today <= end:
-            container = sid
-            break
-    active = container or SEED_SPRINTS[0][0]
-    return {sid: ("active" if sid == active else "planned") for sid, _, _ in SEED_SPRINTS}
 
 
 def _all_sprints(client):
@@ -79,69 +82,72 @@ def test_list_returns_seeded_sprints_with_shape_order_and_enddate(client):
     starts = [s["startDate"] for s in sprints]
     assert starts == sorted(starts), "sprints must be ordered by start_date"
 
-    exp = _expected_seed_statuses()
     first, second = sprints[0], sprints[1]
     assert first == {
         "id": "Sprint 14",
         "name": "Sprint 14",
-        "startDate": "2026-11-23",
+        "startDate": SEED14["startDate"],
         "lengthDays": 14,
-        "endDate": "2026-12-10",
-        "status": exp["Sprint 14"],
+        "endDate": SEED14["endDate"],
+        "status": SEED14["status"],
         "goal": None,
     }
     assert second == {
         "id": "Sprint 15",
         "name": "Sprint 15",
-        "startDate": "2026-12-07",
+        "startDate": SEED15["startDate"],
         "lengthDays": 14,
-        "endDate": "2026-12-24",
-        "status": exp["Sprint 15"],
+        "endDate": SEED15["endDate"],
+        "status": SEED15["status"],
         "goal": None,
     }
 
 
 def test_put_start_and_length_update_recomputes_enddate(client):
-    exp = _expected_seed_statuses()
+    # An already-ended window: PUT stores the dates, the next list read
+    # date-converges the sprint to 'closed'.
+    start = _past_monday(35)
+    expected_end = sprint_calendar.working_day_end(start, 7)
     resp = client.put(
-        "/api/sprints/Sprint 14",
-        json={"startDate": "2026-11-30", "lengthDays": 7},
+        "/api/sprints/Sprint 14", json={"startDate": start, "lengthDays": 7}
     )
     assert resp.status_code == 200
     updated = resp.json()
-    assert updated == {
-        "id": "Sprint 14",
-        "name": "Sprint 14",
-        "startDate": "2026-11-30",
-        "lengthDays": 7,
-        "endDate": "2026-12-08",
-        "status": exp["Sprint 14"],
-        "goal": None,
-    }
+    assert updated["id"] == "Sprint 14"
+    assert updated["name"] == "Sprint 14"
+    assert updated["goal"] is None
+    assert updated["startDate"] == start
+    assert updated["lengthDays"] == 7
+    assert updated["endDate"] == expected_end
     # Persisted: visible on subsequent GET.
-    assert _all_sprints(client)[0] == updated
+    persisted = _by_id(_all_sprints(client))["Sprint 14"]
+    assert persisted["startDate"] == start
+    assert persisted["lengthDays"] == 7
+    assert persisted["endDate"] == expected_end
+    assert persisted["status"] == "closed"
 
 
 def test_put_partial_length_only_keeps_startdate(client):
-    exp = _expected_seed_statuses()
+    start = str(SEED14["startDate"])
     resp = client.put("/api/sprints/Sprint 14", json={"lengthDays": 21})
     assert resp.status_code == 200
     updated = resp.json()
-    assert updated["startDate"] == "2026-11-23"
+    assert updated["startDate"] == start  # a length-only PUT keeps the start
     assert updated["lengthDays"] == 21
-    assert updated["endDate"] == "2026-12-21"
-    assert updated["status"] == exp["Sprint 14"]
+    assert updated["endDate"] == sprint_calendar.working_day_end(start, 21)
+    # The longer window still contains today, so it stays the active sprint.
+    assert _by_id(_all_sprints(client))["Sprint 14"]["status"] == "active"
 
 
 def test_put_partial_start_only_keeps_length(client):
-    exp = _expected_seed_statuses()
-    resp = client.put("/api/sprints/Sprint 15", json={"startDate": "2026-12-01"})
+    start = _future_monday(35)
+    resp = client.put("/api/sprints/Sprint 15", json={"startDate": start})
     assert resp.status_code == 200
     updated = resp.json()
-    assert updated["startDate"] == "2026-12-01"
-    assert updated["lengthDays"] == 14
-    assert updated["endDate"] == "2026-12-18"
-    assert updated["status"] == exp["Sprint 15"]
+    assert updated["startDate"] == start
+    assert updated["lengthDays"] == 14  # a start-only PUT keeps the length
+    assert updated["endDate"] == sprint_calendar.working_day_end(start, 14)
+    assert _by_id(_all_sprints(client))["Sprint 15"]["status"] == "planned"
 
 
 def test_put_unknown_sprint_404(client):
@@ -171,9 +177,9 @@ def test_post_create_returns_201_planned_with_slug_id(client):
     assert created == {
         "id": NEW_SPRINT_ID,
         "name": "Sprint 16",
-        "startDate": "2026-12-21",
+        "startDate": NEW_SPRINT["startDate"],
         "lengthDays": 14,
-        "endDate": "2027-01-07",
+        "endDate": sprint_calendar.working_day_end(NEW_SPRINT["startDate"], 14),
         "status": "planned",
         "goal": None,
     }
@@ -181,15 +187,16 @@ def test_post_create_returns_201_planned_with_slug_id(client):
 
 
 def test_post_create_honors_explicit_length(client):
+    start = _future_monday(35)
     resp = client.post(
         "/api/sprints",
-        json={"name": "Hotfix Week", "startDate": "2026-12-21", "lengthDays": 7},
+        json={"name": "Hotfix Week", "startDate": start, "lengthDays": 7},
     )
     assert resp.status_code == 201
     created = resp.json()
     assert created["id"] == "hotfix-week"
     assert created["lengthDays"] == 7
-    assert created["endDate"] == "2026-12-29"
+    assert created["endDate"] == sprint_calendar.working_day_end(start, 7)
     assert created["status"] == "planned"
 
 
@@ -395,8 +402,9 @@ def test_migration_marks_exactly_one_active(client):
     sprints = _all_sprints(client)
     actives = [s for s in sprints if s["status"] == "active"]
     assert len(actives) == 1
-    exp = _expected_seed_statuses()
-    expected_id = next(sid for sid, st in exp.items() if st == "active")
+    expected_id = next(
+        sid for sid, window in SEED.items() if window["status"] == "active"
+    )
     assert actives[0]["id"] == expected_id
 
 
@@ -581,8 +589,8 @@ def test_put_rename_keeps_working_day_enddate(client):
     resp = client.put("/api/sprints/Sprint 14", json={"name": "Sprint One"})
     assert resp.status_code == 200
     updated = resp.json()
-    assert updated["endDate"] == "2026-12-10"
-    assert updated["startDate"] == "2026-11-23"
+    assert updated["endDate"] == SEED14["endDate"]
+    assert updated["startDate"] == SEED14["startDate"]
     assert updated["lengthDays"] == 14
 
 
